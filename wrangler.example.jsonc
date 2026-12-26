@@ -1,0 +1,32 @@
+{
+  // The template `npm run setup` fills in and saves as wrangler.jsonc, which is yours and stays out of git.
+  // Tests and `npm run dev` use this file as it is.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "easylink",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "./public", "html_handling": "none" },
+  "d1_databases": [{ "binding": "DB", "database_name": "easylink", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "easylink" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" }],
+  "version_metadata": { "binding": "VERSION" },
+  "vars": {
+    "OWNER_NAME": "Sam Example",
+    "OWNER_FIRST_NAME": "Sam",
+    // Where the owner's name links to. Empty means no link.
+    "OWNER_URL": "",
+    "ICON": "/_/icon.png",
+    // Public. Setup makes one up, to recognize this site.
+    "SITE_ID": "example"
+  },
+  "secrets": { "required": ["API_TOKEN", "SIGNING_SECRET"] },
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": {
+    "enabled": true,
+    // Only our own log lines: Cloudflare's per-request logs and traces can hold visitor details.
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false }
+  }
+}

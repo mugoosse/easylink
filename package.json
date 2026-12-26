@@ -1,0 +1,33 @@
+{
+  "name": "easylink",
+  "version": "1.0.0",
+  "description": "Private links to documents, pages and files on your own domain, published by your AI",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "install-skill": "node scripts/install-skill.mjs",
+    "dev": "wrangler d1 migrations apply DB --local -c wrangler.example.jsonc && wrangler dev -c wrangler.example.jsonc",
+    "types": "wrangler types -c wrangler.example.jsonc --strict-vars=false",
+    "typecheck": "npm run types -- --check && tsc --noEmit",
+    "test": "vitest run && node --test test/setup.test.mjs && python3 -m unittest discover -s test",
+    "check": "npm run typecheck && npm test",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "markdown-it": "^15.2.1",
+    "markdown-it-task-lists": "^2.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@types/markdown-it": "^14.2.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "4.176.1"
+  }
+}

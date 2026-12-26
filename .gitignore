@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env*
+# Yours, written by `npm run setup`.
+wrangler.jsonc
+.setup-secrets.*.json
+public/_/custom-icon.png
+__pycache__/

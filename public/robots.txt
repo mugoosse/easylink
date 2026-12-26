@@ -1,0 +1,18 @@
+# Nothing here is meant to be found by search or used for training.
+# Link-preview bots may fetch, so links unfurl in chats. Search engines may fetch too, on purpose:
+# they only honor the X-Robots-Tag "noindex" header on pages they are allowed to read.
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: Applebot
+User-agent: Twitterbot
+User-agent: facebookexternalhit
+User-agent: LinkedInBot
+User-agent: Slackbot
+User-agent: Slackbot-LinkExpanding
+User-agent: Discordbot
+User-agent: TelegramBot
+User-agent: WhatsApp
+Allow: /
+
+User-agent: *
+Disallow: /

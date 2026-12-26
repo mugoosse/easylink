@@ -1,0 +1,150 @@
+/* The colors and fonts. Change the values below to make the pages your own.
+   Nothing may move once it is on screen. The main fonts come embedded in fonts.css, before the first paint;
+   `optional` keeps these two rarer ones from reflowing the text when they arrive late. */
+@font-face { font-family: Newsreader; src: url(/_/newsreader-italic.woff2) format("woff2"); font-weight: 200 800; font-style: italic; font-display: optional; }
+@font-face { font-family: "JetBrains Mono"; src: url(/_/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: optional; }
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f1e6;
+  --paper: #fbf6ec;
+  --ink: #25201b;
+  --muted: #5d5347;
+  --hairline: #d9cfb9;
+  --control: #948770;
+  --accent: #8a4423;
+  --on-accent: #fbf6ec;
+  --accent-soft: rgb(138 68 35 / 10%);
+  --error: #a3261b;
+  --serif: Newsreader, "Iowan Old Style", Georgia, serif;
+  --sans: Inter, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131110;
+    --paper: #1a1715;
+    --ink: #f4f0e3;
+    --muted: #b8b09d;
+    --hairline: #332e29;
+    --control: #7c7365;
+    --accent: #c89761;
+    --on-accent: #131110;
+    --accent-soft: rgb(200 151 97 / 14%);
+    --error: #f0907f;
+  }
+}
+
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 19px/1.6 var(--serif);
+  caret-color: var(--accent);
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--accent-soft); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+[hidden] { display: none !important; }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+.owner { color: inherit; }
+a.owner { text-decoration-color: var(--control); }
+a.owner:hover { color: var(--accent); text-decoration-color: currentcolor; }
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: break-word; }
+
+.byline, footer, .facts, .actions, form, .code button { font-family: var(--sans); font-size: 14px; line-height: 1.5; }
+.byline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); }
+.byline img { border-radius: 7px; }
+.byline time { font-variant-numeric: tabular-nums; }
+
+/* Documents */
+.reading main { max-width: 758px; margin: 0 auto; padding: 56px 24px 72px; }
+.reading .byline { margin-bottom: 40px; }
+.reading .byline .owner { font-weight: 500; }
+.reading .byline .owner:not(:hover) { color: var(--ink); }
+article { overflow-wrap: break-word; }
+article > :first-child { margin-top: 0; }
+article h1 { margin: 0 0 24px; font-size: clamp(32px, 7vw, 44px); font-weight: 500; line-height: 1.1; letter-spacing: -0.022em; }
+article h2 { margin: 52px 0 14px; font-size: 27px; }
+article h3 { margin: 36px 0 10px; font-size: 21px; }
+article h4 { margin: 28px 0 8px; font-size: 19px; }
+article :is(p, ul, ol) { margin: 0 0 20px; }
+article p { text-wrap: pretty; }
+article :is(ul, ol) { padding-left: 1.35em; }
+article li { margin: 6px 0; }
+article li > :is(ul, ol, p) { margin: 6px 0; }
+article li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+article ul:has(> .task-list-item) { padding-left: 0; list-style: none; }
+.task-list-item-checkbox { width: 15px; height: 15px; margin: 0 10px 0 0; accent-color: var(--accent); }
+article hr { height: 1px; margin: 48px 0; border: 0; background: var(--hairline); }
+article blockquote { margin: 28px 0; padding: 0 0 0 1.35em; color: var(--muted); font-style: italic; }
+article blockquote > :last-child { margin-bottom: 0; }
+article .callout { padding: 16px 20px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--paper); color: var(--ink); font-style: normal; }
+.callout .callout-title { margin: 0 0 4px; color: var(--accent); font: 600 14px/1.5 var(--sans); }
+.callout:is([data-kind="warning"], [data-kind="caution"]) .callout-title { color: var(--error); }
+article :is(img, video) { display: block; max-width: 100%; height: auto; margin: 32px auto; border-radius: 12px; }
+article video { width: 100%; background: var(--paper); }
+article video:not([width]) { aspect-ratio: 16 / 9; }
+
+code { font: 0.82em/1.5 var(--mono); }
+:not(pre) > code { padding: 0.14em 0.36em; border-radius: 5px; background: var(--accent-soft); overflow-wrap: anywhere; }
+.code { position: relative; margin: 28px 0; }
+pre { font-size: 14px; line-height: 1.6; margin: 28px 0; padding: 18px 20px; overflow-x: auto; border: 1px solid var(--hairline); border-radius: 12px; background: var(--paper); scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
+pre code { font-size: inherit; line-height: inherit; }
+.code pre { margin: 0; padding-right: 84px; }
+.code button { position: absolute; top: 9px; right: 9px; padding: 5px 10px; border: 1px solid var(--hairline); border-radius: 7px; background: var(--paper); color: var(--muted); font-size: 13px; cursor: pointer; }
+.code button:hover { color: var(--ink); border-color: var(--control); }
+
+.table { margin: 28px 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
+article :is(h2, h3, h4) + .table { margin-top: 8px; }
+table { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 20px 10px 0; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+:is(th, td):last-child { padding-right: 0; }
+
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--hairline); color: var(--muted); }
+footer a { margin-left: auto; }
+
+/* Files, the password form, and dead links */
+.centered { min-height: 100svh; display: grid; place-items: center; }
+.centered main { width: 100%; max-width: 480px; padding: 40px 24px; }
+.wide main { max-width: 860px; }
+.centered h1 { margin: 0 0 10px; font-size: clamp(28px, 6vw, 36px); font-weight: 500; overflow-wrap: anywhere; }
+.centered p { margin: 0 0 28px; color: var(--muted); }
+.media { display: block; max-width: 100%; max-height: 68svh; margin: 0 0 28px; border-radius: 12px; }
+/* The final box, known before the media loads: as large as the page, the screen and the media allow. */
+.media[style], video.media { width: min(100%, 68svh * var(--w, 1280) / var(--h, 720), var(--w, 1280) * 1px); height: auto; aspect-ratio: var(--w, 1280) / var(--h, 720); object-fit: contain; }
+video.media { background: var(--paper); }
+audio.media { width: 100%; height: 54px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.centered .byline { margin-top: 44px; }
+
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: var(--on-accent); font: 500 16px/1 var(--sans); text-decoration: none; cursor: pointer; }
+.button:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+/* Holds its place until the script makes it work. */
+.button[hidden] { display: inline-flex !important; visibility: hidden; }
+.button.quiet { border-color: var(--control); background: transparent; color: var(--ink); }
+.button.quiet:hover { background: var(--accent-soft); }
+.button svg { width: 18px; height: 18px; }
+
+form { display: grid; gap: 8px; }
+label { font-weight: 500; }
+input { width: 100%; height: 46px; padding: 0 14px; border: 1px solid var(--control); border-radius: 10px; background: var(--paper); color: var(--ink); font: 16px var(--sans); }
+input:focus-visible { outline-offset: 0; border-radius: 10px; }
+input[aria-invalid] { border-color: var(--error); }
+form .button { margin-top: 8px; }
+.centered .hint { margin: 0; }
+.hint code { font-size: 13px; }
+.centered .error { margin: 0; color: var(--error); }
+
+@media (max-width: 640px) {
+  body { font-size: 18px; }
+  .reading main { padding: 32px 18px 56px; }
+  article h2 { margin-top: 44px; font-size: 25px; }
+}
+@media print {
+  .code button, footer { display: none; }
+}

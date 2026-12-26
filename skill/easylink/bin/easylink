@@ -1,0 +1,600 @@
+#!/usr/bin/env python3
+"""Publish files, Markdown and HTML pages to your own Easylink site. Standard library only, Python 3.9 or later."""
+import argparse
+import base64
+import datetime
+import getpass
+import html
+import html.parser
+import json
+import mimetypes
+import mmap
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+CONFIG_FILE = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "easylink" / "config.json"
+MAX_UPLOAD = 95 * 1024 * 1024
+MAX_DOC = 2 * 1024 * 1024
+FILE_EXPIRY = "7d"
+MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".mp4", ".webm", ".mov"}
+FONTS = {".woff2", ".woff", ".ttf", ".otf"}
+AUDIO = {".mp3", ".m4a", ".wav", ".ogg"}
+FENCE = r"^ {0,3}(?P<fence>`{3,}(?=[^`\n]*$)|~{3,}).*?(?:^ {0,3}(?P=fence)[`~]*[ \t]*$|\Z)"
+# Fenced blocks, escaped characters, inline code and comments: image syntax in there is not an image.
+CODE = rf"(?P<code>{FENCE}|\\.|<!--.*?-->|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)(?P=ticks)(?!`))"
+MD_CODE = re.compile(CODE, re.M | re.S)
+MD_IMAGE = re.compile(
+    CODE + r"""|!\[(?P<alt>[^\]]*)\]\((?P<src><[^>]+>|[^)\s]+)(?P<title>\s+(?:"[^"]*"|'[^']*'))?\)""", re.M | re.S
+)
+MD_LINK = re.compile(r"(?:(?<!!)\[[^\]]*\]\(|^ {0,3}\[[^\]]+\]:[ \t]*)(<[^>]+>|[^)\s]+)", re.M)
+
+
+# Older Pythons and some systems do not know these.
+for suffix, mime in {".webp": "image/webp", ".avif": "image/avif", ".heic": "image/heic", ".woff2": "font/woff2", ".m4a": "audio/mp4", ".md": "text/markdown"}.items():
+    mimetypes.add_type(mime, suffix)
+
+
+def die(message):
+    sys.exit(f"easylink: {message}")
+
+
+def warn(message):
+    """Prints a warning. Returns None, so a caller can give up in the same line."""
+    print(f"warning: {message}", file=sys.stderr)
+
+
+def check_url(value):
+    """The site's address, without a path. The token goes there, so it has to be HTTPS."""
+    url = urllib.parse.urlsplit(value if "://" in value else f"https://{value}")
+    if not url.hostname or not (url.scheme == "https" or (url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1"})):
+        die(f"not an https address: {value}")
+    return f"{url.scheme}://{url.netloc}"
+
+
+def settings():
+    """The site's address and token, from the environment or the file `login` writes."""
+    try:
+        saved = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        saved = {}
+    except ValueError:
+        die(f"{CONFIG_FILE} is damaged. Run `easylink login` again.")
+    url, token = os.environ.get("EASYLINK_URL") or saved.get("url"), os.environ.get("EASYLINK_TOKEN")
+    if not token and url == saved.get("url"):  # A saved token goes to its own site only.
+        token = saved.get("token")
+    if not url or not token:
+        die(f"not connected on this computer. Copy {CONFIG_FILE} from a computer that is, or run `easylink login <address>`.")
+    return check_url(url), token
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the token to another address."""
+
+    def redirect_request(self, *_args):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def api(method, path, body=None, content_type="application/json", length=None, site=None):
+    origin, token = site or settings()
+    if isinstance(body, dict):
+        body = json.dumps(body).encode()
+    headers = {"Authorization": f"Bearer {token}", "User-Agent": "easylink/1"}
+    if body is not None:
+        headers.update({"Content-Type": content_type, "Content-Length": str(len(body) if length is None else length)})
+    request = urllib.request.Request(f"{origin}/api/shares{path}", data=body, method=method, headers=headers)
+    try:
+        with OPENER.open(request, timeout=600) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        text = error.read().decode(errors="replace")
+        try:
+            text = json.loads(text)["error"]
+        except (ValueError, KeyError, TypeError):
+            text = text[:200]
+        if error.code == 401:
+            text = "the site refused the token"
+        raise RuntimeError(f"{method} failed ({error.code}): {text}") from None
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"cannot reach {origin}: {error.reason}") from None
+
+
+def guess_type(path):
+    return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+
+
+def boxes(data, start=0, end=None):
+    """MP4 boxes as (type, content start, content end)."""
+    end = len(data) if end is None else end
+    while start + 8 <= end:
+        size, kind, head = int.from_bytes(data[start : start + 4], "big"), data[start + 4 : start + 8], 8
+        if size == 1:
+            size, head = int.from_bytes(data[start + 8 : start + 16], "big"), 16
+        stop = end if size == 0 else start + size
+        if size and size < head:
+            return
+        yield kind, start + head, min(stop, end)
+        start = stop
+
+
+def mp4_size(data):
+    for kind, start, end in boxes(data):
+        if kind == b"moov":
+            for trak in (box for box in boxes(data, start, end) if box[0] == b"trak"):
+                for _, _, stop in (box for box in boxes(data, *trak[1:]) if box[0] == b"tkhd"):
+                    # The header ends with a 3x3 matrix, then the width and height, all fixed point.
+                    width, height = (int.from_bytes(data[at : at + 4], "big") / 65536 for at in (stop - 8, stop - 4))
+                    if width and height:
+                        sideways = not any(data[stop - 44 : stop - 40])
+                        return (height, width) if sideways else (width, height)
+
+
+def webm_size(data):
+    found, at = {}, 0
+    while at < len(data):
+        id_length = 9 - data[at].bit_length()
+        name = data[at : at + id_length].hex()
+        at += id_length
+        length = 9 - data[at].bit_length()
+        size = int.from_bytes(data[at : at + length], "big") & ((1 << 7 * length) - 1)
+        at += length
+        if name in {"18538067", "1654ae6b", "ae", "e0"}:  # Segment, Tracks, TrackEntry, Video: look inside.
+            continue
+        if name in {"b0", "ba", "54b0", "54ba"}:
+            found[name] = int.from_bytes(data[at : at + size], "big")
+        elif name == "1f43b675":  # The frames start here.
+            break
+        at += size
+    return found.get("54b0") or found["b0"], found.get("54ba") or found["ba"]
+
+
+def jpeg_size(data):
+    at, sideways = 2, False
+    while data[at] == 0xFF:
+        marker, length = data[at + 1], int.from_bytes(data[at + 2 : at + 4], "big")
+        if marker == 0xFF:
+            at += 1
+            continue
+        body = data[at + 4 : at + 2 + length]
+        if marker == 0xE1 and body[:4] == b"Exif":
+            order = "little" if body[6:8] == b"II" else "big"
+            read = lambda start, size: int.from_bytes(body[6 + start : 6 + start + size], order)
+            first = read(4, 4)
+            tags = {read(entry, 2): read(entry + 8, 2) for entry in range(first + 2, first + 2 + 12 * read(first, 2), 12)}
+            sideways = tags.get(0x0112, 1) >= 5  # Stored rotated, shown upright.
+        if 0xC0 <= marker <= 0xCF and marker not in {0xC4, 0xC8, 0xCC}:
+            height, width = int.from_bytes(body[1:3], "big"), int.from_bytes(body[3:5], "big")
+            return (height, width) if sideways else (width, height)
+        at += 2 + length
+
+
+def webp_size(data):
+    kind, little = data[12:16], lambda start, size: int.from_bytes(data[start : start + size], "little")
+    if kind == b"VP8X":
+        return little(24, 3) + 1, little(27, 3) + 1
+    if kind == b"VP8L":
+        return (little(21, 4) & 0x3FFF) + 1, (little(21, 4) >> 14 & 0x3FFF) + 1
+    return little(26, 2) & 0x3FFF, little(28, 2) & 0x3FFF
+
+
+def avif_size(data):
+    head = data[: 1 << 16]
+    sizes = [(int.from_bytes(head[m.end() + 4 : m.end() + 8], "big"), int.from_bytes(head[m.end() + 8 : m.end() + 12], "big")) for m in re.finditer(b"ispe", head)]
+    width, height = max(sizes, key=lambda size: size[0] * size[1])  # The rest are tiles or thumbnails.
+    turned = re.search(b"irot(.)", head, re.S)
+    return (height, width) if turned and turned[1][0] % 2 else (width, height)
+
+
+def svg_size(data):
+    tag = re.search(rb"<svg\b[^>]*>", data)[0].decode()
+    sides = [re.search(rf"""\s{name}=["']([\d.]+)(?:px)?["']""", tag) for name in ("width", "height")]
+    if all(sides):
+        return float(sides[0][1]), float(sides[1][1])
+    box = re.search(r"""\sviewBox=["']([^"']+)""", tag)[1].replace(",", " ").split()
+    return 10000, 10000 * float(box[3]) / float(box[2])  # No size of its own, so it fills the page.
+
+
+def measure(path):
+    """The [width, height] a picture or video is shown at, so its page can reserve the space. None when unknown."""
+    if not re.match("(image|video)/", guess_type(path)) or not path.stat().st_size:
+        return None
+    with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        try:
+            if data[:8] == b"\x89PNG\r\n\x1a\n":
+                size = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+            elif data[:3] == b"GIF":
+                size = int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little")
+            elif data[:2] == b"\xff\xd8":
+                size = jpeg_size(data)
+            elif data[8:12] == b"WEBP":
+                size = webp_size(data)
+            elif data[:4] == b"\x1aE\xdf\xa3":
+                size = webm_size(data)
+            elif data[8:12] in {b"avif", b"avis", b"heic", b"heix", b"mif1"}:
+                size = avif_size(data)
+            elif path.suffix.lower() == ".svg":
+                size = svg_size(data)
+            else:
+                size = mp4_size(data)
+            size = [round(side) for side in size]
+            return size if all(0 < side <= 100_000 for side in size) else None
+        except (IndexError, KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None  # Damaged or unusual: the page falls back to a default.
+
+
+def find_local(source, base, suffixes, anywhere=True):
+    """The local file a reference points to. None when it is remote or embedded, or, with a warning, unusable.
+
+    Pages can come from somewhere else, so a reference only pulls in a file of the expected type. Styles and
+    scripts must also sit in the page's own folder.
+    """
+    source = source.strip().strip("<>")
+    if not source or re.match(r"([a-z][a-z0-9+.-]*:|//|#)", source, re.I):
+        return None
+    path = (base / urllib.parse.unquote(re.split(r"[?#]", source)[0])).resolve()
+    if path.suffix.lower() not in suffixes or not path.is_file():
+        return warn(f"not found, or not a type that can be included, so left broken: {source}")
+    if not anywhere and not path.is_relative_to(base.resolve()):
+        return warn(f"outside the page's folder, so left broken: {source}")
+    return path
+
+
+def prepare_markdown(text, base):
+    """Rewrites local images and videos to `a/<name>` and returns them for upload."""
+    uploads = {}
+
+    def image(match):
+        path = None if match["code"] else find_local(match["src"], base, MEDIA)
+        if path is None:
+            return match[0]
+        if path not in uploads:
+            uploads[path] = f"{len(uploads) + 1}-{re.sub(r'[^a-zA-Z0-9._-]+', '-', path.name)[-80:]}"
+        return f"![{match['alt']}](a/{uploads[path]}{match['title'] or ''})"
+
+    for source in dict.fromkeys(MD_LINK.findall(MD_CODE.sub("", text))):
+        if not re.match(r"<?([a-z][a-z0-9+.-]*:|//|#)", source, re.I):
+            warn(f"link to a local file will not work for the reader: {source}")
+    return MD_IMAGE.sub(image, text), uploads
+
+
+def data_uri(content, mime):
+    return f"data:{mime};base64,{base64.b64encode(content).decode()}"
+
+
+def inline_css(css, folder):
+    def url(match):
+        path = find_local(match[2], folder, MEDIA | FONTS)
+        return f"url({data_uri(path.read_bytes(), guess_type(path))})" if path else match[0]
+
+    return re.sub(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", url, css)
+
+
+class Inliner(html.parser.HTMLParser):
+    """Embeds local images, styles and scripts as data: URIs, because a shared page is one file.
+
+    Only attribute values and <style> text change. Everything else, scripts included, stays byte for byte.
+    """
+
+    def __init__(self, text, base):
+        super().__init__(convert_charrefs=False)
+        self.text, self.base, self.edits, self.style_start = text, base, [], None
+        self.lines = [0, *(match.end() for match in re.finditer("\n", text))]
+        self.feed(text)
+        self.close()
+
+    def position(self):
+        line, column = self.getpos()
+        return self.lines[line - 1] + column
+
+    def handle_starttag(self, tag, attrs):
+        raw = self.get_starttag_text()
+        start = self.position()
+        rel = (dict(attrs).get("rel") or "").lower().split()
+
+        def attribute(match):
+            name, value = match["name"].lower(), match["value"]
+            value = html.unescape(value[1:-1] if value[0] in "\"'" else value)
+            new = self.embed(tag, name, value, rel)
+            return match[0] if new is None else f'{match["before"]}"{html.escape(new)}"'
+
+        pattern = r"""(?P<before>(?P<name>[^\s=/>"']+)\s*=\s*)(?P<value>"[^"]*"|'[^']*'|(?:/(?!>)|[^\s"'>/])+)"""
+        new = re.sub(pattern, attribute, raw)
+        if new != raw:
+            self.edits.append((start, start + len(raw), new))
+        if tag == "style" and self.style_start is None:
+            self.style_start = start + len(raw)
+
+    handle_startendtag = handle_starttag
+
+    def handle_endtag(self, tag):
+        if tag == "style" and self.style_start is not None:
+            end = self.position()
+            self.edits.append((self.style_start, end, inline_css(self.text[self.style_start : end], self.base)))
+            self.style_start = None
+
+    def embed(self, tag, name, value, rel):
+        if name == "style":
+            css = inline_css(value, self.base)
+            return css if css != value else None
+        if tag == "link" and name == "href" and "stylesheet" in rel:
+            path = find_local(value, self.base, {".css"}, anywhere=False)
+            return path and data_uri(inline_css(path.read_text(encoding="utf-8"), path.parent).encode(), "text/css;charset=utf-8")
+        if tag == "script" and name == "src":
+            path = find_local(value, self.base, {".js", ".mjs"}, anywhere=False)
+            return path and data_uri(path.read_bytes(), "text/javascript;charset=utf-8")
+        if tag in {"img", "source"} and name == "srcset":
+            def candidate(match):
+                path = find_local(match[0], self.base, MEDIA)
+                return data_uri(path.read_bytes(), guess_type(path)) if path else match[0]
+
+            # Every address starts the value or follows a comma. One that is already embedded has commas of its own.
+            new = value if "data:" in value else re.sub(r"(?:(?<=^)|(?<=,)|(?<=\s))(?![\d.]+[wxh](?:[\s,]|$))[^\s,]\S*[^\s,]", candidate, value)
+            return new if new != value else None
+        if (tag in {"img", "source", "video", "audio"} and name in {"src", "poster"}) or (tag == "link" and name == "href" and "icon" in rel):
+            path = find_local(value, self.base, MEDIA | AUDIO)
+            return path and data_uri(path.read_bytes(), guess_type(path))
+        return None
+
+    def result(self):
+        out, last = [], 0
+        for start, end, new in self.edits:
+            out += [self.text[last:start], new]
+            last = end
+        return "".join(out) + self.text[last:]
+
+
+def plain(markdown):
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", markdown)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    return " ".join(re.sub(r"[*`]|(?<!\w)_|_(?!\w)", "", text).split())
+
+
+def describe_markdown(text):
+    """Title and summary for the page and its link preview."""
+    body = re.sub(r"\A---\r?\n.*?\r?\n---[ \t]*(\r?\n|\Z)", "", text, flags=re.S)
+    body = re.sub(FENCE, "", body, flags=re.M | re.S)
+    heading = re.search(r"^# +(.+?)[ #]*$", body, re.M)
+    paragraphs = (block.strip() for block in re.split(r"\n\s*\n", body))
+    summary = next((plain(b) for b in paragraphs if b and not re.match(r"(#|>|[-*+|] ?|\d+\.|!\[)", b) and plain(b)), "")
+    return plain(heading[1]) if heading else "", summary[:197] + "..." if len(summary) > 200 else summary
+
+
+def load(path, kind=None):
+    """Reads a file into (kind, fields, body, attachments)."""
+    if not path.is_file():
+        die(f"{path} is a folder: zip it first" if path.is_dir() else f"no such file: {path}")
+    kind = kind or {".md": "doc", ".markdown": "doc", ".html": "page", ".htm": "page"}.get(path.suffix.lower(), "file")
+    fields = {"filename": path.name, "content_type": guess_type(path)}
+    if kind == "file":
+        if path.stat().st_size > MAX_UPLOAD:
+            die(f"{path.name} is larger than the {MAX_UPLOAD >> 20} MB limit")
+        return kind, {**fields, "title": path.name}, None, {}
+
+    text = path.read_text(encoding="utf-8-sig")
+    fallback = path.stem.replace("-", " ").replace("_", " ").strip().capitalize() or path.name
+    if kind == "doc":
+        title, summary = describe_markdown(text)
+        text, attachments = prepare_markdown(text, path.parent)
+        fields.update(content_type="text/markdown", description=summary)
+    else:
+        match = re.search(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
+        title, attachments = " ".join(match[1].split()) if match else "", {}
+        text = Inliner(text, path.parent).result()
+        fields["content_type"] = "text/html"
+    body = text.encode()
+    limit = MAX_DOC if kind == "doc" else MAX_UPLOAD
+    if len(body) > limit:
+        die(f"{path.name} is larger than the {limit >> 20} MB limit for a {kind}")
+    for attachment in attachments:
+        if attachment.stat().st_size > MAX_UPLOAD:
+            die(f"{attachment.name} is larger than the {MAX_UPLOAD >> 20} MB limit")
+    return kind, {**fields, "title": title or fallback}, body, attachments
+
+
+def upload(share_id, path, body, attachments):
+    """Uploads everything as a new version. Nobody sees it until a PATCH sends the returned fields."""
+    version = secrets.token_hex(8)
+    base = f"/{share_id}/v/{version}"
+    for source, name in attachments.items():
+        with source.open("rb") as handle:
+            api("PUT", f"{base}/a/{name}", handle, guess_type(source), source.stat().st_size)
+    if body is not None:
+        api("PUT", f"{base}/content", body, "application/octet-stream")
+    else:
+        with path.open("rb") as handle:
+            api("PUT", f"{base}/content", handle, "application/octet-stream", path.stat().st_size)
+    media = {name: size for source, name in attachments.items() if (size := measure(source))}
+    if body is None and (size := measure(path)):
+        media[""] = size
+    return {"version": version, "dimensions": media}
+
+
+def parse_expiry(value):
+    if value == "never":
+        return None
+    if match := re.fullmatch(r"(\d+)([hdw])", value):
+        hours = int(match[1]) * {"h": 1, "d": 24, "w": 168}[match[2]]
+        when = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=hours)
+    else:
+        try:
+            # A date lasts through that day, local time.
+            when = datetime.datetime.combine(datetime.date.fromisoformat(value), datetime.time(23, 59, 59)).astimezone()
+        except ValueError:
+            die("--expires takes 12h, 7d, 4w, a date like 2027-01-31, or never")
+    if when.timestamp() < datetime.datetime.now().timestamp():
+        die("--expires is in the past")
+    return int(when.timestamp() * 1000)
+
+
+def share_id(value):
+    match = re.fullmatch(r"([a-z0-9]{10})(?:-[a-z0-9-]*)?", urllib.parse.urlparse(value).path.strip("/"))
+    return match[1] if match else die(f"not a share link or ID: {value}")
+
+
+def when(ms):
+    return datetime.datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d %H:%M") if ms else "never"
+
+
+def show(share):
+    print(share["url"])
+    if share.get("password"):
+        print(f"Password: {share['password']}")
+    elif share["protected"]:
+        print("Password: set earlier, not recoverable (`update --password` makes a new one)")
+    print(f"Expires: {when(share['expires_at'])}")
+
+
+def options(args):
+    fields = {name: value for name in ("title", "description") if (value := getattr(args, name)) is not None}
+    if args.password or args.set_password is not None:
+        fields["password"] = args.set_password if args.set_password is not None else True
+    if args.expires is not None:
+        fields["expires_at"] = parse_expiry(args.expires)
+    return fields
+
+
+def cmd_publish(args):
+    kind, fields, body, attachments = load(args.file, args.kind)
+    if kind == "file" and args.expires is None:
+        args.expires = FILE_EXPIRY
+    share = api("POST", "", {"kind": kind, **fields, **options(args)})
+    try:
+        saved = api("PATCH", f"/{share['id']}", upload(share["id"], args.file, body, attachments))
+    except BaseException:
+        try:
+            api("DELETE", f"/{share['id']}")
+        except RuntimeError:
+            pass  # The link never went live, and the daily clean-up removes it.
+        raise
+    show({**saved, "password": share.get("password")})
+
+
+def cmd_update(args):
+    share = api("GET", f"/{share_id(args.share)}")
+    path = f"/{share['id']}"
+    kind, fields, body, attachments = load(args.file, share["kind"]) if args.file else (None, {}, None, {})
+    if kind == "file" and share["title"] != share["filename"]:
+        del fields["title"]  # Keep a title the user chose.
+    fields.update(options(args))
+    if args.no_password:
+        fields["password"] = None
+    if args.file:
+        fields.update(upload(share["id"], args.file, body, attachments))
+    if not fields:
+        die("nothing to change: give a file or an option")
+    show(api("PATCH", path, fields))
+
+
+def cmd_list(args):
+    shares = api("GET", "")["shares"]
+    if args.json:
+        return print(json.dumps(shares, indent=2))
+    for share in shares:
+        expired = share["expires_at"] and share["expires_at"] < datetime.datetime.now().timestamp() * 1000
+        notes = [f"{share['views']} views", f"{share['downloads']} downloads", when(share["created_at"])[:10]]
+        notes += ["password"] if share["protected"] else []
+        notes += [f"{'EXPIRED' if expired else 'expires'} {when(share['expires_at'])[:10]}"] if share["expires_at"] else []
+        print(f"{share['title']}\n  {share['url']}\n  {', '.join(notes)}")
+    if not shares:
+        print("Nothing shared yet.")
+
+
+def cmd_stats(args):
+    data = api("GET", f"/{share_id(args.share)}/stats")
+    if args.json:
+        return print(json.dumps(data, indent=2))
+    totals = data["totals"]
+    print(f"{data['share']['title']}\n{data['share']['url']}\n")
+    print(f"Views: {totals['views']} ({totals['visitors']} daily unique visitors), last {when(totals['last_view_at'])}")
+    print(f"Downloads: {totals['downloads']}")
+    if data["share"]["protected"]:
+        print(f"Password form shown: {totals['gate_views']}, unlocked: {totals['unlocks']}, wrong passwords: {totals['failed_unlocks']}")
+    for name in ("days", "countries", "referrers", "devices", "browsers"):
+        if data[name]:
+            print(f"{name.capitalize()}: " + ", ".join(f"{row['name']} {row['views']}" for row in data[name]))
+
+
+def cmd_delete(args):
+    print(f"Deleted {api('DELETE', '/' + share_id(args.share))['deleted']}")
+
+
+def cmd_login(args):
+    url = check_url(args.url)
+    value = (getpass.getpass("Access token: ") if sys.stdin.isatty() else sys.stdin.read()).strip() or die("no token given")
+    api("GET", "", site=(url, value))  # Check it before replacing settings that work.
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with os.fdopen(os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as handle:
+        json.dump({"url": url, "token": value}, handle, indent=2)
+    CONFIG_FILE.chmod(0o600)
+    print(f"Connected to {url}.")
+
+
+def cmd_token(args):
+    """Copies the token instead of printing it, so it does not end up in a chat or a terminal log."""
+    token = settings()[1]
+    if args.print:
+        return print(token)
+    for command in (["pbcopy"], ["clip.exe"], ["wl-copy"], ["xclip", "-selection", "clipboard"]):
+        if shutil.which(command[0]):
+            done = subprocess.run(command, input=token.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if done.returncode == 0:
+                return print("The access token is on your clipboard. Paste it only on your own site.")
+    die("no clipboard here. Run `easylink token --print` yourself, outside of a chat with an AI.")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="easylink", description="Publish private links on your own site")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def add(name, run, help_text):
+        command = commands.add_parser(name, help=help_text)
+        command.set_defaults(run=run)
+        return command
+
+    def common(command, removable=False):
+        command.add_argument("--title")
+        command.add_argument("--description", help="summary shown in link previews")
+        password = command.add_mutually_exclusive_group()
+        password.add_argument("--password", action="store_true", help="protect the link with a generated password")
+        password.add_argument("--set-password", metavar="PASSWORD", help="protect the link with this password")
+        if removable:
+            password.add_argument("--no-password", action="store_true", help="remove the password")
+        command.add_argument("--expires", help=f"12h, 7d, 4w, 2027-01-31 or never (default: never, but {FILE_EXPIRY} for plain files)")
+
+    publish = add("publish", cmd_publish, "share a file and print its link")
+    publish.add_argument("file", type=Path)
+    publish.add_argument("--kind", choices=["doc", "page", "file"], help="default: .md is a doc, .html a page, the rest a file")
+    common(publish)
+    update = add("update", cmd_update, "change a share, keeping its link")
+    update.add_argument("share", help="link or ID")
+    update.add_argument("file", type=Path, nargs="?", help="new content")
+    common(update, removable=True)
+    for name, run, help_text in (("list", cmd_list, "everything shared, newest first"), ("stats", cmd_stats, "views and downloads of one share")):
+        command = add(name, run, help_text)
+        if name == "stats":
+            command.add_argument("share", help="link or ID")
+        command.add_argument("--json", action="store_true")
+    add("delete", cmd_delete, "take a link down for good").add_argument("share", help="link or ID")
+    add("login", cmd_login, "connect this computer to a site; asks for the token, or reads it from stdin").add_argument("url", help="like links.example.com")
+    add("token", cmd_token, "copy the access token, to connect an app").add_argument("--print", action="store_true", help="show it instead")
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")  # A Windows console cannot print every title otherwise.
+    args = parser.parse_args()
+    try:
+        args.run(args)
+    except (RuntimeError, UnicodeDecodeError) as error:
+        die(error)
+
+
+if __name__ == "__main__":
+    main()
