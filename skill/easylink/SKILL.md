@@ -16,6 +16,10 @@ easylink publish offer.md --password              # generates a password and pri
 
 If the command is not found, run the script next to this file: `python3 <this folder>/bin/easylink` (`py -3` on Windows).
 
+## This command or the connector
+
+The same site can also be connected as an app, with tools like `publish_link`. When both are available, use `easylink`: it also takes files, pictures and videos, and sends a file as it is instead of retyping it. Use the connector's tools when you cannot run commands, or when `easylink` is not connected on this computer. Both work on the same links, so either can update what the other published.
+
 ## Publish
 
 1. **Settle what to share.** If the user means something from the conversation ("share that"), write it to a temporary file first, as Markdown unless a page needs layout or interaction. Write it for its reader: a clear `# Title`, a first paragraph that works as the link preview, no references to this chat. A folder has to be zipped first.

@@ -51,11 +51,12 @@ Write a short welcome document, publish it with `easylink publish`, and give the
 
 Ask which they use, and do these one by one:
 
-- **Claude** on the web, desktop or phone: in the connector settings they add a custom connector with the address `https://<address>/mcp`. Adding it once covers all three.
-- **ChatGPT:** they add the same address as a custom app. Plans and menus change, so look up the current steps first.
+- **Claude** on the web, desktop or phone: in the connector settings they add a custom connector with the address `https://<address>/mcp` and leave the sign-in choices as they are. Adding it once covers all three.
+- **ChatGPT:** at <https://chatgpt.com/plugins> they click **Add**, then **Add custom MCP server**, enter a name and the same address, accept the warning and create it as a plugin. In a chat they choose it with `@`. Not every plan may allow publishing.
+- **Gemini:** at <https://gemini.google.com/customize/connectors> they add a custom connector with the same address. It is not available everywhere.
 - **Claude Code and Codex on this computer** are ready, also inside other apps such as T3 Code. They may need a new session to notice.
 
-A page on their own site then asks for the access token. Run `easylink token`, which copies it without showing it, and tell them to paste it there. Advise them to keep it in their password manager.
+Menus change, so if a step does not match what they see, look up the current one. A page on their own site then asks for the access token. Run `easylink token`, which copies it without showing it, and tell them to paste it there. Advise them to keep it in their password manager.
 
 ## 7. Finish
 

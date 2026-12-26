@@ -11,6 +11,7 @@ const MAX_READ = 200_000;
 const INSTRUCTIONS = `Publishes documents and web pages as private links on the user's own site.
 - Write for the reader of the link: a clear title and a first paragraph that makes sense on its own, with no mention of this chat.
 - Anyone who has the link can open it. Leave out secrets and private details the user did not ask to share, and offer a password when the content looks confidential.
+- These tools take text. If you can run commands and have this site's command or skill (\`easylink\`), use that instead: it also publishes files, pictures and videos.
 - To change something already shared, update it so its link stays the same.
 - Reply with the link on its own line, then the password (shown only once) and the expiry if there are any. Suggest sending the password separately from the link.`;
 

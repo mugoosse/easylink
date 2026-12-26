@@ -43,15 +43,24 @@ Setup creates the storage, puts the site online, and installs the `easylink` com
 
 ## Connect your apps
 
-**Claude** (web, desktop, phone): in the connector settings, add a custom connector with the address `https://<your address>/mcp`.
+Add your site once per app, with the address `https://<your address>/mcp`. Menus move now and then; these steps worked in December 2026.
 
-**ChatGPT**: add the same address as a custom app. Which plans allow that, and where the setting is, changes now and then; ChatGPT's help pages have the current steps.
+- **Claude:** in the connector settings, add a custom connector. Leave the sign-in choices as they are. It then works on the web, desktop and phone, and in Claude Code with the same account.
+- **ChatGPT:** open [Plugins](https://chatgpt.com/plugins), click **Add**, then **Add custom MCP server**, and create it as a plugin. In a chat, type `@` to choose it. It works on the Pro plan; other plans can differ.
+- **Gemini:** open [Customise, then Connectors](https://gemini.google.com/customize/connectors) and add a custom one. Google's help says this is for the US only, but it has worked in Belgium.
 
 A page on your own site then asks for your access token. On the computer where you ran setup, `easylink token` copies it. If the command is not found, run `python3 skill/easylink/bin/easylink token` in the Easylink folder (on Windows: `py -3 skill/easylink/bin/easylink token`). A connection lasts until 90 days without use.
 
 **Another computer** with Claude Code or Codex: clone this repo there, run `npm run install-skill`, then the `login` command it shows, and paste the token.
 
-A chat app can only send text, so it publishes documents and HTML pages. For files, or documents with local pictures, use an agent on your computer.
+### Which one does the work?
+
+| Where you ask | What it uses | What it can share |
+| --- | --- | --- |
+| Claude, ChatGPT or Gemini, on the web or phone | The connection above | Documents and HTML pages |
+| An agent on your computer, like Claude Code or Codex | The `easylink` command, through its skill | Those, plus any file, picture or video |
+
+Both work on the same links. If an agent on your computer has both, its skill tells it to prefer the command.
 
 ## Use the command yourself
 
