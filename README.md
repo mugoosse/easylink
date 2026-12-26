@@ -4,6 +4,14 @@ Ask your AI to share something, and get a private link on your own domain.
 
 > "Publish this proposal with a password." "Update that link with the new price." "Did anyone open it yet?"
 
+## Watch how it works
+
+Three minutes, with sound: what you can share, what your reader sees, and what you need to set up your own. The café in it is made up.
+
+https://github.com/user-attachments/assets/6f009d97-dd49-4e96-90d2-c0f537c7d151
+
+## What it does
+
 It works from Claude and ChatGPT (web, desktop and phone) and from agents on your computer, like Claude Code and Codex. It runs on your own Cloudflare account, so what you share stays yours. Normal personal use fits in Cloudflare's free tier.
 
 | You share | Your reader gets |
