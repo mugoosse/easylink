@@ -34,7 +34,7 @@ Then run `npx wrangler login`. Tell them a browser page will open where they app
 npm run setup -- --domain <address> --name "<name>" --website <site>
 ```
 
-Use `--domain none` for a free address, and leave out `--website` if they have none. Allow ten minutes for it: a new address needs time to start working. Setup can be run again at any time and goes on where it stopped.
+Use `--domain none` for a free address, and leave out `--website` if they have none. Allow ten minutes for it: a new address needs time to start working. Do not open or look up a new address before setup is done, or this computer can remember for half an hour that it does not exist. Setup can be run again at any time and goes on where it stopped.
 
 If it stops, it says why and what to do next. Put that in plain words. Two options need their explicit yes:
 

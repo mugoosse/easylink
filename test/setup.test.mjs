@@ -41,13 +41,14 @@ else if (args[0] === "deploy") {
 fs.writeFileSync(file, JSON.stringify(state));
 `;
 const FAKE_NETWORK = `
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 globalThis.fetch = async (url, options) => {
   const { live, dns, mail, mailAlias, dnsStatus = 0, down, secrets } = JSON.parse(readFileSync(process.env.FAKE_STATE, "utf8"));
   const type = String(url).includes("dns-query") && new URL(url).searchParams.get("type");
   if (type === "MX") return Response.json({ Status: 0, Answer: mail && [{ data: "10 " + mail }] });
   if (type === "CNAME" && String(url).includes("name=mail.")) return Response.json({ Status: 0, Answer: mailAlias && [{ data: mailAlias }] });
-  if (type) return Response.json({ Status: dnsStatus, Answer: dns && [{ data: dns }] });
+  if (type) return Response.json({ Status: dnsStatus, Answer: (dns || live) && [{ data: dns || "104.21.0.1" }] });
+  appendFileSync(process.env.FAKE_STATE + ".opened", url + "\\n");
   if (down) throw new Error("no certificate");
   if (options?.headers?.authorization) {
     if (!live) throw new Error("the token went to a site that is not ours");
@@ -126,6 +127,14 @@ test("a first setup, then an update that keeps the token, secrets and own change
   assert.match(setup([]).text, /does not have the current access token/);
 });
 
+test("does not open a new address before it exists", () => {
+  change({ failDeploy: true });
+  assert.equal(setup(FIRST).status, 1);
+  assert.ok(!existsSync(`${stateFile()}.opened`), "this computer would remember that the address does not exist");
+  change({ failDeploy: false });
+  assert.equal(setup([]).status, 0);
+});
+
 test("checks every domain in the settings", () => {
   assert.equal(setup(FIRST).status, 0);
   writeFileSync(join(folder, "wrangler.jsonc"), JSON.stringify({ ...config(), routes: [...config().routes, { pattern: "two.example.com", custom_domain: true }] }));
@@ -170,7 +179,7 @@ test("keeps the token when the deploy fails halfway, and checks the domain again
 
 test("saves the token for a domain only once this site answers there", () => {
   change({ down: true });
-  assert.match(setup(FIRST).text, /does not answer yet/);
+  assert.match(setup(FIRST).text, /does not answer on this computer yet/);
   assert.ok(!existsSync(join(home, ".config/easylink/config.json")));
   change({ down: false });
   assert.equal(setup([]).status, 0);

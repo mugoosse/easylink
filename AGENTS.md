@@ -27,6 +27,7 @@ Private links on the owner's own Cloudflare account: one Worker (TypeScript, no 
 - A delete marks the row first. `getShare` hides marked rows, so no later write can bring one back.
 - Nothing moves while a page loads. The CLI measures pictures and videos, `dimensions` stores them, and the page reserves the space. The main fonts are embedded in `public/_/fonts.css` (rebuild with `scripts/fonts.py`).
 - Setup can run any number of times. It never replaces a secret, a binding or somebody else's DNS record unless asked: Wrangler overwrites DNS records silently when an agent runs it, so setup checks first. It refuses, even with `--replace-dns`, when mail for the domain is delivered to that same address. It takes over existing storage only when `wrangler.jsonc` names it or `--adopt` is given.
+- Setup asks a public DNS service whether an address exists before this computer opens it. A computer remembers a failed lookup for up to half an hour.
 - Setup sends the token to a domain, or saves it for one, only once `/.well-known/easylink` there returns this site's `SITE_ID`. Until then `.setup-secrets.<SITE_ID>.json` holds it.
 
 Run `npm run check` before calling a change done. Migrations must work with the previous Worker version, since they run first.

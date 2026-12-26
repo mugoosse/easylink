@@ -139,12 +139,10 @@ async function lookUp(name, type) {
   return answer?.Status === 0 || answer?.Status === 3 ? (answer.Answer ?? []).map(({ data }) => String(data)) : null;
 }
 
-/** Where the domain points now. */
+/** Where the domain points now, or null when that is unknown. */
 async function existingRecords(domain) {
   const found = await Promise.all(["A", "AAAA", "CNAME"].map((type) => lookUp(domain, type)));
-  // Wrangler replaces records without asking, so not knowing is not good enough.
-  if (found.includes(null)) fail(`Cannot check whether ${domain} is in use. Try again, or pass --replace-dns if you are sure it is free.`);
-  return [...new Set(found.flat())];
+  return found.includes(null) ? null : [...new Set(found.flat())];
 }
 
 const hostName = (value) => value.toLowerCase().replace(/\.$/, "");
@@ -161,14 +159,17 @@ async function checkMail(domain) {
 
 /** Whether this very site answers there. Nothing secret is sent: another site may still be answering. */
 async function isThisSite(url, siteId) {
+  if (!siteId) return false;
   const response = await fetch(`${url}/.well-known/easylink`, { redirect: "manual", signal: AbortSignal.timeout(10_000) }).catch(() => null);
   const answer = response?.ok ? await response.json().catch(() => null) : null;
-  return Boolean(siteId) && answer?.site === siteId;
+  return answer?.site === siteId;
 }
 
 async function waitForSite(url, siteId) {
   const deadline = Date.now() + Number(process.env.EASYLINK_SETUP_WAIT ?? 300) * 1000;
-  while (!(await isThisSite(url, siteId))) {
+  const { hostname } = new URL(url);
+  // A computer that asks for an address before it exists remembers "no such address" for up to half an hour. So first ask elsewhere.
+  while ((await existingRecords(hostname))?.length === 0 || !(await isThisSite(url, siteId))) {
     if (Date.now() >= deadline) return false;
     await new Promise((resolve) => setTimeout(resolve, 5000));
   }
@@ -296,18 +297,21 @@ async function main() {
   const routes = answers.domain ? [main, ...before.filter((route) => route !== main)] : [];
 
   for (const { pattern: domain, custom_domain } of routes) {
-    if (!custom_domain || (await isThisSite(`https://${domain}`, current?.vars?.SITE_ID))) continue;
+    if (!custom_domain) continue;
+    const records = await existingRecords(domain);
+    // Free, and must not be opened yet: see waitForSite.
+    if (records?.length === 0) continue;
+    if (await isThisSite(`https://${domain}`, current?.vars?.SITE_ID)) continue;
     const hasMail = await checkMail(domain);
     if (options["replace-dns"]) continue;
-    const records = await existingRecords(domain);
-    if (records.length) {
-      fail(
-        `${domain} already points somewhere (${records.join(", ")}), and this site does not answer there.\n` +
-          "If you ran setup only just now, the address may need more time: run setup again in ten minutes.\n" +
-          `If a website or anything else lives there, choose another address, like links.${domain}.\n` +
-          `If it is a leftover, run setup again with --replace-dns.${hasMail ? ` Email for ${domain} keeps working: its records are separate and stay.` : ""}`,
-      );
-    }
+    // Wrangler replaces records without asking, so not knowing is not good enough.
+    if (!records) fail(`Cannot check whether ${domain} is in use. Try again, or pass --replace-dns if you are sure it is free.`);
+    fail(
+      `${domain} already points somewhere (${records.join(", ")}), and this site does not answer there.\n` +
+        "If you ran setup only just now, the address may need more time: run setup again in half an hour.\n" +
+        `If a website or anything else lives there, choose another address, like links.${domain}.\n` +
+        `If it is a leftover, run setup again with --replace-dns.${hasMail ? ` Email for ${domain} keeps working: its records are separate and stay.` : ""}`,
+    );
   }
   if (!current && !options.adopt) checkNamesAreFree(worker);
 
@@ -361,7 +365,7 @@ async function main() {
 
   step(`Waiting for ${url} to answer. A new address can take a few minutes.`);
   if (!(await waitForSite(url, config.vars.SITE_ID))) {
-    fail(`${url} is set up but does not answer yet, which usually means its certificate is still being made. Run setup again in ten minutes to finish.`);
+    fail(`${url} is set up but does not answer on this computer yet. Its certificate may still be in the making, or this computer looked for the address before it existed. Run setup again in half an hour to finish.`);
   }
 
   const saved = readJson(CLI_CONFIG);
