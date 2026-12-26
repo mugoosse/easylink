@@ -7,6 +7,7 @@ Private links on the owner's own Cloudflare account: one Worker (TypeScript, no 
 - `src/public.ts`: everything a reader can reach. `src/pages.ts`, `src/markdown.ts`, `public/_/`: HTML, Markdown, styles.
 - `src/shares.ts`: lookup, links, deletion, daily clean-up. `src/analytics.ts`: events and stats. `src/crypto.ts`: IDs, passwords, cookies.
 - `skill/easylink/`: the agent skill, with the CLI inside. Standard library only, Python 3.9 or later.
+- `SETUP.md`: what an AI agent follows to set this up with its owner, from the prompt in `README.md`. Keep it in step with setup's options and messages.
 - `scripts/setup.mjs`: first setup and every update. Its users are not developers, so an error says what to do next.
 
 `wrangler.example.jsonc` is the template, and what tests and `npm run dev` use. `wrangler.jsonc` belongs to the owner and is never committed. After changing the template's bindings or variables, run `npm run types` and check that setup carries them over.
@@ -25,7 +26,7 @@ Private links on the owner's own Cloudflare account: one Worker (TypeScript, no 
 - Content is never overwritten. An upload goes to a new version folder (`<id>/<version>/`), then one update switches the share to it together with any new password, expiry and title. Of two switches at once, one fails.
 - A delete marks the row first. `getShare` hides marked rows, so no later write can bring one back.
 - Nothing moves while a page loads. The CLI measures pictures and videos, `dimensions` stores them, and the page reserves the space. The main fonts are embedded in `public/_/fonts.css` (rebuild with `scripts/fonts.py`).
-- Setup can run any number of times. It never replaces a secret, a binding or somebody else's DNS record unless asked: Wrangler overwrites DNS records silently when an agent runs it, so setup checks first. It takes over existing storage only when `wrangler.jsonc` names it or `--adopt` is given.
+- Setup can run any number of times. It never replaces a secret, a binding or somebody else's DNS record unless asked: Wrangler overwrites DNS records silently when an agent runs it, so setup checks first. It refuses, even with `--replace-dns`, when mail for the domain is delivered to that same address. It takes over existing storage only when `wrangler.jsonc` names it or `--adopt` is given.
 - Setup sends the token to a domain, or saves it for one, only once `/.well-known/easylink` there returns this site's `SITE_ID`. Until then `.setup-secrets.<SITE_ID>.json` holds it.
 
 Run `npm run check` before calling a change done. Migrations must work with the previous Worker version, since they run first.

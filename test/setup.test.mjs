@@ -43,8 +43,11 @@ fs.writeFileSync(file, JSON.stringify(state));
 const FAKE_NETWORK = `
 import { readFileSync } from "node:fs";
 globalThis.fetch = async (url, options) => {
-  const { live, dns, dnsStatus = 0, down, secrets } = JSON.parse(readFileSync(process.env.FAKE_STATE, "utf8"));
-  if (String(url).includes("dns-query")) return Response.json({ Status: dnsStatus, Answer: dns && [{ data: dns }] });
+  const { live, dns, mail, mailAlias, dnsStatus = 0, down, secrets } = JSON.parse(readFileSync(process.env.FAKE_STATE, "utf8"));
+  const type = String(url).includes("dns-query") && new URL(url).searchParams.get("type");
+  if (type === "MX") return Response.json({ Status: 0, Answer: mail && [{ data: "10 " + mail }] });
+  if (type === "CNAME" && String(url).includes("name=mail.")) return Response.json({ Status: 0, Answer: mailAlias && [{ data: mailAlias }] });
+  if (type) return Response.json({ Status: dnsStatus, Answer: dns && [{ data: dns }] });
   if (down) throw new Error("no certificate");
   if (options?.headers?.authorization) {
     if (!live) throw new Error("the token went to a site that is not ours");
@@ -138,6 +141,17 @@ test("stops before touching a domain that is in use, or that it cannot check", (
   change({ dns: undefined, dnsStatus: 2 });
   assert.match(setup(FIRST).text, /Cannot check whether/);
   assert.ok(!state().log.some((line) => /create|deploy/.test(line)));
+  assert.equal(setup([...FIRST, "--replace-dns"]).status, 0);
+});
+
+test("leaves email on the domain alone", () => {
+  change({ dns: "203.0.113.5", mail: "Links.Example.com." });
+  for (const extra of [[], ["--replace-dns"]]) assert.match(setup([...FIRST, ...extra]).text, /Email for links\.example\.com is delivered to that same address/);
+  change({ mail: "mail.example.com.", mailAlias: "links.example.com." });
+  assert.match(setup([...FIRST, "--replace-dns"]).text, /delivered to that same address/);
+  assert.ok(!state().log.some((line) => /create|deploy/.test(line)));
+  change({ mail: "example-com.mail.protection.outlook.com." });
+  assert.match(setup(FIRST).text, /with --replace-dns\. Email for links\.example\.com keeps working/);
   assert.equal(setup([...FIRST, "--replace-dns"]).status, 0);
 });
 

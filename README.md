@@ -16,24 +16,17 @@ Every link can have a password and an expiry date, counts its views, and stays o
 
 ## Set it up
 
-You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up). Links on your own domain also need that domain to be in the account; without one you get a free `workers.dev` address (choose its name once under [Workers](https://dash.cloudflare.com/?to=/:account/workers/onboarding)).
-
-Switch on [R2 file storage](https://dash.cloudflare.com/?to=/:account/r2/overview) in Cloudflare first. It asks for a payment method, but the first 10 GB are free.
-
-### Let your AI agent do it
-
-Paste this into Claude Code, Codex or another agent on your computer:
+Paste this into Claude Code, Codex or another AI agent on your computer:
 
 ```text
 Set up Easylink for me from https://github.com/mugoosse/easylink
 
-1. Clone it into a permanent folder and read its README. It needs Node 22 or later, and Python 3.9 or later. Tell me before you install anything.
-2. Ask me for the address I want for my links (or none, for a free one), my name as readers should see it, and my website if I have one.
-3. Run `npm install`, then `npx wrangler login`. I will approve it in the browser.
-4. Run `npm run setup -- --domain <address> --name "<name>" --website <site>`. If it stops, explain why in plain words and ask me before you use --replace-dns or --adopt.
-5. Publish a short test document, give me the link, and delete it when I say so.
-6. Tell me how to connect Claude or ChatGPT. Never print my access token or ask me for it.
+Read SETUP.md there and guide me through it one step at a time. I am not technical: do what you can yourself, explain the rest in plain words, and ask me before you install or replace anything.
 ```
+
+It helps you with everything below, and takes you to the pages where you have to click something yourself.
+
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) with [R2 file storage](https://dash.cloudflare.com/?to=/:account/r2/overview) switched on. R2 asks for a payment method, but the first 10 GB are free. For links on your own domain, that domain must be in the same account. Email on the domain keeps working. Without a domain you get a free `workers.dev` address (choose its name once under [Workers](https://dash.cloudflare.com/?to=/:account/workers/onboarding)).
 
 ### Or do it yourself
 

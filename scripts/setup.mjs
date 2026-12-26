@@ -131,17 +131,32 @@ function chooseAccount(wanted) {
   return fail(`${wanted ? `Your login has no Cloudflare account ${wanted}.` : `Your login has ${accounts.length} Cloudflare accounts.`} Run setup again with --account and one of these IDs:\n${accounts.map(({ id, name }) => `  ${id}  ${name}`).join("\n")}`);
 }
 
-/** Where the domain points now, asked over HTTPS so it works on every system. */
+/** Asked over HTTPS so it works on every system. Null when there is no clear answer. */
+async function lookUp(name, type) {
+  const response = await fetch(`https://cloudflare-dns.com/dns-query?name=${name}&type=${type}`, { headers: { accept: "application/dns-json" } }).catch(() => null);
+  const answer = response?.ok ? await response.json().catch(() => null) : null;
+  // 0 is an answer and 3 says the name does not exist.
+  return answer?.Status === 0 || answer?.Status === 3 ? (answer.Answer ?? []).map(({ data }) => String(data)) : null;
+}
+
+/** Where the domain points now. */
 async function existingRecords(domain) {
-  const found = [];
-  for (const type of ["A", "AAAA", "CNAME"]) {
-    const response = await fetch(`https://cloudflare-dns.com/dns-query?name=${domain}&type=${type}`, { headers: { accept: "application/dns-json" } }).catch(() => null);
-    const answer = response?.ok ? await response.json() : {};
-    // 0 is an answer and 3 says the name does not exist. Wrangler replaces records without asking, so not knowing is not good enough.
-    if (answer.Status !== 0 && answer.Status !== 3) fail(`Cannot check whether ${domain} is in use. Try again, or pass --replace-dns if you are sure it is free.`);
-    for (const { data } of answer.Answer ?? []) found.push(data);
+  const found = await Promise.all(["A", "AAAA", "CNAME"].map((type) => lookUp(domain, type)));
+  // Wrangler replaces records without asking, so not knowing is not good enough.
+  if (found.includes(null)) fail(`Cannot check whether ${domain} is in use. Try again, or pass --replace-dns if you are sure it is free.`);
+  return [...new Set(found.flat())];
+}
+
+const hostName = (value) => value.toLowerCase().replace(/\.$/, "");
+
+/** Mail records stay as they are, so mail only stops if it is delivered to the very address this site takes over. */
+async function checkMail(domain) {
+  const servers = ((await lookUp(domain, "MX")) ?? []).map((record) => hostName(record.split(/\s+/).at(-1))).filter(Boolean);
+  for (const server of servers) {
+    const aliases = server === domain ? [server] : ((await lookUp(server, "CNAME")) ?? []).map(hostName);
+    if (aliases.includes(domain)) fail(`Email for ${domain} is delivered to that same address, and would stop if this site took it over. Choose another address, like links.${domain}.`);
   }
-  return [...new Set(found)];
+  return servers.length > 0;
 }
 
 /** Whether this very site answers there. Nothing secret is sent: another site may still be answering. */
@@ -280,15 +295,17 @@ async function main() {
   const main = before.find(({ pattern }) => pattern === answers.domain) ?? { pattern: answers.domain, custom_domain: true };
   const routes = answers.domain ? [main, ...before.filter((route) => route !== main)] : [];
 
-  for (const { pattern: domain, custom_domain } of options["replace-dns"] ? [] : routes) {
+  for (const { pattern: domain, custom_domain } of routes) {
     if (!custom_domain || (await isThisSite(`https://${domain}`, current?.vars?.SITE_ID))) continue;
+    const hasMail = await checkMail(domain);
+    if (options["replace-dns"]) continue;
     const records = await existingRecords(domain);
     if (records.length) {
       fail(
         `${domain} already points somewhere (${records.join(", ")}), and this site does not answer there.\n` +
           "If you ran setup only just now, the address may need more time: run setup again in ten minutes.\n" +
           `If a website or anything else lives there, choose another address, like links.${domain}.\n` +
-          "If it is a leftover, run setup again with --replace-dns.",
+          `If it is a leftover, run setup again with --replace-dns.${hasMail ? ` Email for ${domain} keeps working: its records are separate and stay.` : ""}`,
       );
     }
   }
