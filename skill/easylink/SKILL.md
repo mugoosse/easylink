@@ -1,6 +1,6 @@
 ---
 name: easylink
-description: "Publish a file, Markdown document, HTML page, image, video or zip to the user's own Easylink site and return a private link, optionally with a password or expiry. Use when the user says \"share this\", \"give me a link to this\", \"publish this\", \"put this online\" or names Easylink or their link site, and to update, list, delete or check views of something already shared there. Not for deploying websites or apps."
+description: "Publish a file, Markdown document, HTML page, image, video or zip to the user's own Easylink site and return a private link, optionally with a password or expiry. Use when the user says \"share this\", \"give me a link to this\", \"publish this\", \"put this online\" or names Easylink or their link site, and to update, list, delete or check views of something already shared there. On a computer, use this instead of the site's connector tools (publish_link, list_links and so on). Not for deploying websites or apps."
 ---
 
 # Easylink
