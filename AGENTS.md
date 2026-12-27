@@ -8,7 +8,7 @@ Private links on the owner's own Cloudflare account: one Worker (TypeScript, no 
 - `src/shares.ts`: lookup, links, deletion, daily clean-up. `src/analytics.ts`: events and stats. `src/crypto.ts`: IDs, passwords, cookies.
 - `skill/easylink/`: the agent skill, with the CLI inside. Standard library only, Python 3.9 or later.
 - `SETUP.md`: what an AI agent follows to set this up with its owner, from the prompt in `README.md`. Keep it in step with setup's options and messages.
-- `website/`: the public page at <https://mugoosse.github.io/easylink/>, plain HTML with no build step. A push to `main` that touches it publishes it (`.github/workflows/website.yml`). Its video is not in git: the workflow takes it from the `website-media` release. Keep its claims in step with `README.md`.
+- `website/`: the public page at <https://easylink.page/>, plain HTML with no build step. A push to `main` that touches it publishes it (`.github/workflows/website.yml`). Its video is not in git: the workflow takes it from the `website-media` release. Keep its claims in step with `README.md`.
 - `scripts/setup.mjs`: first setup and every update. Its users are not developers, so an error says what to do next.
 
 `wrangler.example.jsonc` is the template, and what tests and `npm run dev` use. `wrangler.jsonc` belongs to the owner and is never committed. After changing the template's bindings or variables, run `npm run types` and check that setup carries them over.

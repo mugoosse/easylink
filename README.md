@@ -2,7 +2,7 @@
 
 **Ask your AI for a link.** Say "share this" to Claude, ChatGPT or Gemini, and get a private page on your own site to send to anyone.
 
-### [See what it does: mugoosse.github.io/easylink](https://mugoosse.github.io/easylink/)
+### [See what it does: easylink.page](https://easylink.page/)
 
 https://github.com/user-attachments/assets/6f009d97-dd49-4e96-90d2-c0f537c7d151
 
