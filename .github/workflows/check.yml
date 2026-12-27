@@ -38,7 +38,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: "3.9" }
+          # The oldest Python we support, which newer Ubuntu images do not offer.
+          - { os: ubuntu-24.04, python: "3.9" }
           - { os: macos-latest, python: "3.x" }
           - { os: windows-latest, python: "3.x" }
     steps:
