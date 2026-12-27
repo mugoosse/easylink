@@ -5,7 +5,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 
@@ -78,7 +78,7 @@ beforeEach(() => {
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
 function setup(args) {
-  const run = spawnSync(process.execPath, ["--import", join(folder, "network.mjs"), join(folder, "scripts/setup.mjs"), ...args], {
+  const run = spawnSync(process.execPath, ["--import", pathToFileURL(join(folder, "network.mjs")).href, join(folder, "scripts/setup.mjs"), ...args], {
     encoding: "utf8",
     env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, FAKE_STATE: stateFile(), EASYLINK_SETUP_WAIT: "0" },
   });

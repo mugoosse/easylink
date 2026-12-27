@@ -30,4 +30,4 @@ Private links on the owner's own Cloudflare account: one Worker (TypeScript, no 
 - Setup asks a public DNS service whether an address exists before this computer opens it. A computer remembers a failed lookup for up to half an hour.
 - Setup sends the token to a domain, or saves it for one, only once `/.well-known/easylink` there returns this site's `SITE_ID`. Until then `.setup-secrets.<SITE_ID>.json` holds it.
 
-Run `npm run check` before calling a change done. Migrations must work with the previous Worker version, since they run first.
+Run `npm run check` before calling a change done. GitHub runs the same checks on every push to `main` and every pull request (`.github/workflows/check.yml`), with setup and the command also on Mac and Windows. Migrations must work with the previous Worker version, since they run first.

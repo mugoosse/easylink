@@ -12,7 +12,9 @@
     "dev": "wrangler d1 migrations apply DB --local -c wrangler.example.jsonc && wrangler dev -c wrangler.example.jsonc",
     "types": "wrangler types -c wrangler.example.jsonc --strict-vars=false",
     "typecheck": "npm run types -- --check && tsc --noEmit",
-    "test": "vitest run && node --test test/setup.test.mjs && python3 -m unittest discover -s test",
+    "test:site": "vitest run",
+    "test:setup": "node --test test/setup.test.mjs",
+    "test": "npm run test:site && npm run test:setup && python3 -m unittest discover -s test",
     "check": "npm run typecheck && npm test",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
