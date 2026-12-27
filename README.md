@@ -34,6 +34,10 @@ Easylink keeps no IP addresses and sets no tracking cookies. For each view it st
 
 Nobody can guess a link, but anyone who has it can open it, so use a password for anything that matters. Passwords protect the page on the site; the files are not end-to-end encrypted, and you and Cloudflare can read them.
 
-## Thanks
+## License
 
-Inspired by Fabrizio Rinaldi's share.fabrizio.so. [MIT license](LICENSE); the fonts (Inter, Newsreader, JetBrains Mono) are under the SIL Open Font License.
+[MIT](LICENSE). The fonts (Inter, Newsreader, JetBrains Mono) are under the SIL Open Font License.
+
+## Credits
+
+The idea came from [Fabrizio Rinaldi](https://github.com/linuz90) and his own share site.
