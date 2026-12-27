@@ -7,3 +7,5 @@ wrangler.jsonc
 .setup-secrets.*.json
 public/_/custom-icon.png
 __pycache__/
+# From the website-media release.
+website/easylink.mp4
