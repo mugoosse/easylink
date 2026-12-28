@@ -377,15 +377,49 @@ describe("dashboard, CRUD, one-click OAuth, and inline owner bar", () => {
     expect(approved.status).toBe(302);
     expect(approved.headers.get("location")).toContain(`${callback}?code=`);
 
-    // Connected apps appear on /admin/connect and can be disconnected individually.
+    // Connected apps appear on /admin/connect, collapse known connected apps, and can be disconnected individually.
     const connectHub = await call("/admin/connect", { headers: { cookie } });
     expect(connectHub.status).toBe(200);
     const hubCsrf = await csrfOf(connectHub);
     const hubHtml = await connectHub.text();
-    expect(hubHtml).toContain("Connected apps (");
     expect(hubHtml).toContain("claude.example");
+    expect(hubHtml).toContain('<details class="app-row" data-app="gemini" open>');
     const grantId = /name="grant_id" value="([^"]+)"/.exec(hubHtml)?.[1] ?? "";
     expect(grantId).not.toBe("");
+
+    // Connecting Google / Gemini via oauth-redirect.googleusercontent.com marks Gemini Connected and collapses it.
+    const gCallback = "https://oauth-redirect.googleusercontent.com/r/gemini";
+    const gReg = await call("/oauth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_name: "Google", redirect_uris: [gCallback], token_endpoint_auth_method: "none" }),
+    });
+    const { client_id: gClientId } = await gReg.json<{ client_id: string }>();
+    const gAuth = `/authorize?${new URLSearchParams({
+      response_type: "code",
+      client_id: gClientId,
+      redirect_uri: gCallback,
+      state: "g1",
+      scope: "links",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      resource: `${ORIGIN}/mcp`,
+    })}`;
+    const gPage = await call(gAuth, { headers: { cookie } });
+    const gHandle = /name="handle" value="([^"]+)"/.exec(await gPage.clone().text())?.[1] ?? "";
+    const gConsent = gPage.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    expect(
+      (
+        await call(gAuth, {
+          method: "POST",
+          headers: { cookie: `${cookie}; ${gConsent}`, origin: ORIGIN },
+          body: new URLSearchParams({ handle: gHandle, decision: "connect" }),
+        })
+      ).status,
+    ).toBe(302);
+    const hubWithGemini = await (await call("/admin/connect", { headers: { cookie } })).text();
+    expect(hubWithGemini).toContain('<details class="app-row" data-app="gemini">');
+    expect(hubWithGemini).toContain("oauth-redirect.googleusercontent.com");
 
     const disconnected = await call("/admin/connect", {
       method: "POST",

@@ -444,7 +444,46 @@ export function adminShareDetailPage(
   });
 }
 
-const hostMatches = (host: string, domains: string[]) => {
+const APP_CATALOG = [
+  {
+    key: "claude",
+    name: "Claude",
+    subtitle: "Web, desktop, and phone",
+    domains: ["claude.ai", "anthropic.com"],
+    steps: [
+      "Open <strong>Settings &rarr; Connectors</strong> in Claude.",
+      "Click <strong>Add custom connector</strong> and paste the MCP URL above.",
+      "Leave the sign-in options empty and save, then click <strong>Connect</strong> when your site opens.",
+    ],
+  },
+  {
+    key: "chatgpt",
+    name: "ChatGPT",
+    subtitle: "Web and mobile apps",
+    domains: ["chatgpt.com", "openai.com"],
+    steps: [
+      'Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">chatgpt.com/plugins</a>.',
+      "Click <strong>Add &rarr; Add custom MCP server</strong> and paste the MCP URL above.",
+      "Approve the connection on your site, then mention it with <code>@</code> in any chat.",
+    ],
+  },
+  {
+    key: "gemini",
+    name: "Gemini",
+    subtitle: "Google Gemini connectors",
+    domains: ["google.com", "googleapis.com", "oauth-redirect.googleusercontent.com"],
+    steps: [
+      'Open <a href="https://gemini.google.com/customize/connectors" target="_blank" rel="noreferrer">gemini.google.com/customize/connectors</a>.',
+      "Click <strong>Add custom connector</strong> and paste the MCP URL above.",
+      "Click <strong>Connect</strong> on the approval page that opens.",
+    ],
+  },
+] as const;
+
+const CHEVRON =
+  '<svg class="chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7.5 10 12.5 15 7.5"/></svg>';
+
+const hostMatches = (host: string, domains: readonly string[]) => {
   const clean = host.toLowerCase().replace(/:\d+$/, "");
   return domains.some((domain) => clean === domain || clean.endsWith(`.${domain}`));
 };
@@ -463,17 +502,10 @@ export function adminConnectPage(
     ? `<div class="banner accent"><p><strong>Your Easylink site is ready.</strong> Connect your AI apps below, and approve each connection with a single click.</p><a class="btn-sm" href="/admin">Go to links</a></div>`
     : "";
   const notice = options.notice ? `<div class="banner accent"><p>${escapeHtml(options.notice)}</p></div>` : "";
-  const hasClaude = apps.some((a) => hostMatches(a.host, ["claude.ai", "anthropic.com"]));
-  const hasChatGpt = apps.some((a) => hostMatches(a.host, ["chatgpt.com", "openai.com"]));
-  const hasGemini = apps.some((a) => hostMatches(a.host, ["google.com", "googleapis.com"]));
-  const connectedBadge = (on: boolean) => (on ? ' <span class="badge protected">Connected</span>' : "");
 
-  const connectedSection = apps.length
-    ? `<div class="panel">
-  <h3>Connected apps (${apps.length})</h3>
-  <p class="admin-sub" style="margin:0 0 12px">AI apps currently authorized to publish and manage links on this site.</p>
-  <ul class="app-conn-list">
-    ${apps
+  const matchedIds = new Set<string>();
+  const renderGrants = (grants: ConnectedApp[]) =>
+    `<ul class="app-conn-list">${grants
       .map((app) => {
         const where = app.loopback ? "App on your computer" : app.host || "OAuth app";
         const meta = [where, `Connected ${shortDate(app.createdAt)}`].join(" · ");
@@ -489,13 +521,67 @@ export function adminConnectPage(
       </form>
     </li>`;
       })
-      .join("\n")}
-  </ul>
-</div>`
-    : `<div class="panel">
-  <h3>Connected apps</h3>
-  <p class="admin-sub" style="margin:0">No OAuth apps are connected yet. Add the MCP address below to Claude, ChatGPT, or Gemini to connect one.</p>
-</div>`;
+      .join("\n")}</ul>`;
+
+  const knownRows = APP_CATALOG.map((item) => {
+    const grants = apps.filter((app) => hostMatches(app.host, item.domains));
+    for (const grant of grants) matchedIds.add(grant.id);
+    const connected = grants.length > 0;
+    const summary = connected
+      ? grants.length === 1
+        ? `${grants[0]!.host || grants[0]!.name} · Connected ${shortDate(grants[0]!.createdAt)}`
+        : `${grants.length} active connections`
+      : item.subtitle;
+    const badge = connected
+      ? '<span class="badge protected">Connected</span>'
+      : '<span class="badge">Not connected</span>';
+    const body = `${connected ? `${renderGrants(grants)}<div class="app-steps-label">Connect another device</div>` : ""}<ol class="app-steps">${item.steps
+      .map((step) => `<li>${step}</li>`)
+      .join("")}</ol>`;
+    return `<details class="app-row" data-app="${item.key}"${connected ? "" : " open"}>
+  <summary class="app-row-head">
+    <div>
+      <strong>${item.name}</strong>
+      <div class="link-meta">${escapeHtml(summary)}</div>
+    </div>
+    <div class="app-row-right">${badge}${CHEVRON}</div>
+  </summary>
+  <div class="app-row-body">${body}</div>
+</details>`;
+  });
+
+  const otherGrants = apps.filter((app) => !matchedIds.has(app.id));
+  const otherRows = otherGrants.map((app) => {
+    const where = app.loopback ? "App on your computer" : app.host || "OAuth app";
+    const summary = `${where} · Connected ${shortDate(app.createdAt)}`;
+    return `<details class="app-row" data-app="other">
+  <summary class="app-row-head">
+    <div>
+      <strong>${escapeHtml(app.name)}</strong>
+      <div class="link-meta">${escapeHtml(summary)}</div>
+    </div>
+    <div class="app-row-right"><span class="badge protected">Connected</span>${CHEVRON}</div>
+  </summary>
+  <div class="app-row-body">${renderGrants([app])}</div>
+</details>`;
+  });
+
+  const cliRow = `<details class="app-row" data-app="cli">
+  <summary class="app-row-head">
+    <div>
+      <strong>Claude Code, Codex &amp; CLI</strong>
+      <div class="link-meta">Uses your access token directly on your computer</div>
+    </div>
+    <div class="app-row-right"><span class="badge">Access token</span>${CHEVRON}</div>
+  </summary>
+  <div class="app-row-body">
+    <ol class="app-steps">
+      <li>On the computer where you ran setup, the <code>easylink</code> command and skill are already ready.</li>
+      <li>On another computer, clone Easylink, run <code>npm run install-skill</code>, then <code>easylink login ${escapeHtml(host)}</code>.</li>
+      <li>Run <code>easylink admin</code> anytime for a one-time link back to this dashboard.</li>
+    </ol>
+  </div>
+</details>`;
 
   return adminLayout(env, host, session, {
     title: "Connect apps",
@@ -508,8 +594,6 @@ export function adminConnectPage(
   </div>
 </div>
 
-${connectedSection}
-
 <div class="panel">
   <h3>Your MCP connector address</h3>
   <p class="admin-sub" style="margin:0">Paste this URL into Claude, ChatGPT, or Gemini when adding a custom connector.</p>
@@ -519,39 +603,8 @@ ${connectedSection}
   </div>
 </div>
 
-<div class="app-cards">
-  <div class="app-card">
-    <h3>Claude (web, desktop, phone)${connectedBadge(hasClaude)}</h3>
-    <ol>
-      <li>Open <strong>Settings &rarr; Connectors</strong> in Claude.</li>
-      <li>Click <strong>Add custom connector</strong> and paste the MCP URL above.</li>
-      <li>Leave the sign-in options empty and save, then click <strong>Connect</strong> when your site opens.</li>
-    </ol>
-  </div>
-  <div class="app-card">
-    <h3>ChatGPT${connectedBadge(hasChatGpt)}</h3>
-    <ol>
-      <li>Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">chatgpt.com/plugins</a>.</li>
-      <li>Click <strong>Add &rarr; Add custom MCP server</strong> and paste the MCP URL above.</li>
-      <li>Approve the connection on your site, then mention it with <code>@</code> in any chat.</li>
-    </ol>
-  </div>
-  <div class="app-card">
-    <h3>Gemini${connectedBadge(hasGemini)}</h3>
-    <ol>
-      <li>Open <a href="https://gemini.google.com/customize/connectors" target="_blank" rel="noreferrer">gemini.google.com/customize/connectors</a>.</li>
-      <li>Click <strong>Add custom connector</strong> and paste the MCP URL above.</li>
-      <li>Click <strong>Connect</strong> on the approval page that opens.</li>
-    </ol>
-  </div>
-  <div class="app-card">
-    <h3>Claude Code, Codex &amp; CLI</h3>
-    <ol>
-      <li>On the computer where you ran setup, the <code>easylink</code> command and skill are already ready.</li>
-      <li>On another computer, clone Easylink, run <code>npm run install-skill</code>, then <code>easylink login ${escapeHtml(host)}</code>.</li>
-      <li>CLI tools authenticate directly with your access token, so they do not appear in the OAuth list above.</li>
-    </ol>
-  </div>
+<div class="panel panel-tight app-accordion">
+  ${[...knownRows, ...otherRows, cliRow].join("\n")}
 </div>`,
   });
 }
