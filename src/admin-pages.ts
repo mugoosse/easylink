@@ -450,9 +450,9 @@ const APP_CATALOG = [
     name: "Claude",
     subtitle: "Web, desktop, and phone",
     domains: ["claude.ai", "anthropic.com"],
-    steps: [
+    steps: (mcpInline: string) => [
       "Open <strong>Settings &rarr; Connectors</strong> in Claude.",
-      "Click <strong>Add custom connector</strong> and paste the MCP URL above.",
+      `Click <strong>Add custom connector</strong> and paste ${mcpInline}.`,
       "Leave the sign-in options empty and save, then click <strong>Connect</strong> when your site opens.",
     ],
   },
@@ -461,9 +461,9 @@ const APP_CATALOG = [
     name: "ChatGPT",
     subtitle: "Web and mobile apps",
     domains: ["chatgpt.com", "openai.com"],
-    steps: [
+    steps: (mcpInline: string) => [
       'Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">chatgpt.com/plugins</a>.',
-      "Click <strong>Add &rarr; Add custom MCP server</strong> and paste the MCP URL above.",
+      `Click <strong>Add &rarr; Add custom MCP server</strong> and paste ${mcpInline}.`,
       "Approve the connection on your site, then mention it with <code>@</code> in any chat.",
     ],
   },
@@ -472,9 +472,9 @@ const APP_CATALOG = [
     name: "Gemini",
     subtitle: "Google Gemini connectors",
     domains: ["google.com", "googleapis.com", "oauth-redirect.googleusercontent.com"],
-    steps: [
+    steps: (mcpInline: string) => [
       'Open <a href="https://gemini.google.com/customize/connectors" target="_blank" rel="noreferrer">gemini.google.com/customize/connectors</a>.',
-      "Click <strong>Add custom connector</strong> and paste the MCP URL above.",
+      `Click <strong>Add custom connector</strong> and paste ${mcpInline}.`,
       "Click <strong>Connect</strong> on the approval page that opens.",
     ],
   },
@@ -497,6 +497,7 @@ export function adminConnectPage(
 ): string {
   const host = new URL(origin).host;
   const mcpUrl = `${origin}/mcp`;
+  const mcpInline = `<code>${escapeHtml(mcpUrl)}</code> <button class="btn-inline" type="button" data-copy-text="${escapeHtml(mcpUrl)}">Copy</button>`;
   const csrf = `<input type="hidden" name="_csrf" value="${escapeHtml(session.csrf)}">`;
   const welcome = options.welcome
     ? `<div class="banner accent"><p><strong>Your Easylink site is ready.</strong> Connect your AI apps below, and approve each connection with a single click.</p><a class="btn-sm" href="/admin">Go to links</a></div>`
@@ -535,7 +536,8 @@ export function adminConnectPage(
     const badge = connected
       ? '<span class="badge protected">Connected</span>'
       : '<span class="badge">Not connected</span>';
-    const body = `${connected ? `${renderGrants(grants)}<div class="app-steps-label">Connect another device</div>` : ""}<ol class="app-steps">${item.steps
+    const body = `${connected ? `${renderGrants(grants)}<div class="app-steps-label">Connect another device</div>` : ""}<ol class="app-steps">${item
+      .steps(mcpInline)
       .map((step) => `<li>${step}</li>`)
       .join("")}</ol>`;
     return `<details class="app-row" data-app="${item.key}"${connected ? "" : " open"}>
@@ -583,6 +585,23 @@ export function adminConnectPage(
   </div>
 </details>`;
 
+  const mcpRow = `<details class="app-row" data-app="mcp">
+  <summary class="app-row-head">
+    <div>
+      <strong>Other MCP clients</strong>
+      <div class="link-meta">${escapeHtml(mcpUrl)}</div>
+    </div>
+    <div class="app-row-right"><span class="badge">MCP URL</span>${CHEVRON}</div>
+  </summary>
+  <div class="app-row-body">
+    <p class="app-note">Paste this address into any app that supports remote MCP connectors with OAuth. Leave client ID and secret blank if asked.</p>
+    <div class="secret-box">
+      <code>${escapeHtml(mcpUrl)}</code>
+      <button class="btn-sm primary" type="button" data-copy-text="${escapeHtml(mcpUrl)}">Copy URL</button>
+    </div>
+  </div>
+</details>`;
+
   return adminLayout(env, host, session, {
     title: "Connect apps",
     active: "connect",
@@ -594,17 +613,8 @@ export function adminConnectPage(
   </div>
 </div>
 
-<div class="panel">
-  <h3>Your MCP connector address</h3>
-  <p class="admin-sub" style="margin:0">Paste this URL into Claude, ChatGPT, or Gemini when adding a custom connector.</p>
-  <div class="secret-box">
-    <code>${escapeHtml(mcpUrl)}</code>
-    <button class="btn-sm primary" type="button" data-copy-text="${escapeHtml(mcpUrl)}">Copy URL</button>
-  </div>
-</div>
-
 <div class="panel panel-tight app-accordion">
-  ${[...knownRows, ...otherRows, cliRow].join("\n")}
+  ${[...knownRows, ...otherRows, cliRow, mcpRow].join("\n")}
 </div>`,
   });
 }

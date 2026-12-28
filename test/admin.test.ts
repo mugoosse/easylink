@@ -384,6 +384,8 @@ describe("dashboard, CRUD, one-click OAuth, and inline owner bar", () => {
     const hubHtml = await connectHub.text();
     expect(hubHtml).toContain("claude.example");
     expect(hubHtml).toContain('<details class="app-row" data-app="gemini" open>');
+    expect(hubHtml).toContain('<details class="app-row" data-app="mcp">');
+    expect(hubHtml).toContain(`${ORIGIN}/mcp`);
     const grantId = /name="grant_id" value="([^"]+)"/.exec(hubHtml)?.[1] ?? "";
     expect(grantId).not.toBe("");
 
