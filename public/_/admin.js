@@ -85,3 +85,21 @@ if (drawerToggle && drawer) {
     }
   });
 }
+
+// Keep submit buttons disabled until an edit form has changed and required fields are filled.
+for (const form of document.querySelectorAll("form[data-dirty-form]")) {
+  const fields = [...form.querySelectorAll("input:not([type=hidden]), textarea, select")];
+  const submit = form.querySelector("button[type=submit]");
+  if (!fields.length || !submit) continue;
+  const initial = new Map(fields.map((el) => [el, el.value]));
+  const sync = () => {
+    const dirty = fields.some((el) => el.value !== initial.get(el));
+    const filled = fields.every((el) => !el.required || el.value.trim().length > 0);
+    submit.disabled = !(dirty && filled);
+  };
+  sync();
+  for (const el of fields) {
+    el.addEventListener("input", sync);
+    el.addEventListener("change", sync);
+  }
+}

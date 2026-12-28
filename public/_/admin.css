@@ -227,6 +227,7 @@
 .btn-sm.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
 .btn-sm.danger { border-color: color-mix(in srgb, var(--error) 55%, var(--hairline)); color: var(--error); }
 .btn-sm.danger:hover { background: color-mix(in srgb, var(--error) 12%, transparent); border-color: var(--error); }
+.btn-sm:disabled { opacity: 0.42; cursor: not-allowed; pointer-events: none; }
 
 /* Links table */
 .panel {

@@ -367,7 +367,7 @@ export function adminShareDetailPage(
 <div class="manage-grid">
   <div class="panel">
     <h3>Title and description</h3>
-    <form method="post" action="/admin/links/${share.id}">
+    <form method="post" action="/admin/links/${share.id}" data-dirty-form>
       ${csrf}
       <input type="hidden" name="action" value="details">
       <label for="title">Title</label>
@@ -391,13 +391,13 @@ export function adminShareDetailPage(
         <button class="btn-sm" type="submit" name="preset" value="never">Never</button>
       </div>
     </form>
-    <form method="post" action="/admin/links/${share.id}" style="margin-top:10px">
+    <form method="post" action="/admin/links/${share.id}" style="margin-top:10px" data-dirty-form>
       ${csrf}
       <input type="hidden" name="action" value="expiry">
       <input type="hidden" name="preset" value="custom">
       <label for="date">Or pick a date (UTC)</label>
       <div class="inline-row">
-        <input id="date" name="date" type="date" value="${escapeHtml(expiryIso(share.expires_at))}">
+        <input id="date" name="date" type="date" value="${escapeHtml(expiryIso(share.expires_at))}" required>
         <button class="btn-sm primary" type="submit">Set date</button>
       </div>
     </form>
@@ -413,12 +413,12 @@ export function adminShareDetailPage(
         ${share.password_hash ? '<button class="btn-sm" type="submit" name="action" value="remove-password">Remove password</button>' : ""}
       </div>
     </form>
-    <form method="post" action="/admin/links/${share.id}" style="margin-top:12px">
+    <form method="post" action="/admin/links/${share.id}" style="margin-top:12px" data-dirty-form>
       ${csrf}
       <input type="hidden" name="action" value="set-password">
       <label for="new-pw">Or choose a password (6+ characters)</label>
       <div class="inline-row">
-        <input id="new-pw" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="200" placeholder="Enter password">
+        <input id="new-pw" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="200" placeholder="Enter password" required>
         <button class="btn-sm" type="submit">Set</button>
       </div>
     </form>
@@ -535,7 +535,7 @@ export function adminSettingsPage(
   <div class="panel">
     <h2>Admin password</h2>
     <p class="admin-sub" style="margin:0 0 14px">Changing your password signs out all other browsers immediately.</p>
-    <form method="post" action="/admin/settings">
+    <form method="post" action="/admin/settings" data-dirty-form>
       ${csrf}
       <input type="hidden" name="action" value="password">
       ${
@@ -554,7 +554,7 @@ export function adminSettingsPage(
   <div class="panel">
     <h2>Site profile</h2>
     <p class="admin-sub" style="margin:0 0 14px">Shown on your home page, link previews, and shared links.</p>
-    <form method="post" action="/admin/settings">
+    <form method="post" action="/admin/settings" data-dirty-form>
       ${csrf}
       <input type="hidden" name="action" value="profile">
       <label for="owner_name">Display name</label>
@@ -641,7 +641,7 @@ export function ownerBarHtml(
 
       <div class="owner-card">
         <h3>Title &amp; expiry</h3>
-        <form method="post" action="/admin/links/${share.id}">
+        <form method="post" action="/admin/links/${share.id}" data-dirty-form>
           ${csrf}${returnTo}
           <input type="hidden" name="action" value="details">
           <input name="title" type="text" value="${escapeHtml(share.title)}" maxlength="200" aria-label="Title" required>
