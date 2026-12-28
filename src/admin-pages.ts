@@ -35,14 +35,18 @@ function adminLayout(
 <header class="admin-header">
   <a class="admin-brand" href="/admin">
     <img src="${escapeHtml(env.ICON)}" alt="" width="28" height="28">
-    ${escapeHtml(env.OWNER_NAME)} <span>${escapeHtml(host)}</span>
+    <span class="admin-brand-name">${escapeHtml(env.OWNER_NAME)}</span>
+    <span class="admin-brand-host">${escapeHtml(host)}</span>
   </a>
   <nav class="admin-nav" aria-label="Dashboard">
     ${navItem("/admin", "Links", "links")}
     ${navItem("/admin/connect", "Connect apps", "connect")}
     ${navItem("/admin/settings", "Settings", "settings")}
-    <form method="post" action="/admin/logout"><input type="hidden" name="_csrf" value="${escapeHtml(session.csrf)}"><button type="submit">Sign out</button></form>
   </nav>
+  <form class="admin-signout" method="post" action="/admin/logout">
+    <input type="hidden" name="_csrf" value="${escapeHtml(session.csrf)}">
+    <button type="submit">Sign out</button>
+  </form>
 </header>
 <main>
 ${setupBanner}
@@ -223,7 +227,7 @@ ${rows}
     <h1>Shared links</h1>
     <p class="admin-sub">Your own visits while signed in are excluded from analytics.</p>
   </div>
-  <a class="btn-sm" href="/admin/connect">Connect apps</a>
+  <a class="btn-sm hide-mobile" href="/admin/connect">Connect apps</a>
 </div>
 <div class="metrics">
   <div class="metric"><div class="metric-label">Live links</div><div class="metric-value">${num(liveCount)}</div><div class="metric-note">${num(shares.length)} total</div></div>
