@@ -377,6 +377,25 @@ describe("dashboard, CRUD, one-click OAuth, and inline owner bar", () => {
     expect(approved.status).toBe(302);
     expect(approved.headers.get("location")).toContain(`${callback}?code=`);
 
+    // Connected apps appear on /admin/connect and can be disconnected individually.
+    const connectHub = await call("/admin/connect", { headers: { cookie } });
+    expect(connectHub.status).toBe(200);
+    const hubCsrf = await csrfOf(connectHub);
+    const hubHtml = await connectHub.text();
+    expect(hubHtml).toContain("Connected apps (");
+    expect(hubHtml).toContain("claude.example");
+    const grantId = /name="grant_id" value="([^"]+)"/.exec(hubHtml)?.[1] ?? "";
+    expect(grantId).not.toBe("");
+
+    const disconnected = await call("/admin/connect", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: hubCsrf, grant_id: grantId }),
+    });
+    expect([disconnected.status, disconnected.headers.get("location")]).toEqual([303, "/admin/connect?disconnected=1"]);
+    const afterDisconnect = await (await call("/admin/connect", { headers: { cookie } })).text();
+    expect(afterDisconnect).not.toContain(`value="${grantId}"`);
+
     // Signed-out owner sees a sign-in link preserving /authorize and can approve with their admin password.
     const pageOut = await call(authorize);
     const outHtml = await pageOut.text();

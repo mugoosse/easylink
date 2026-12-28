@@ -24,6 +24,7 @@ import {
   adminSetupPasswordPage,
 } from "./admin-pages";
 import { stats } from "./analytics";
+import { disconnectApp, listConnectedApps } from "./connect";
 import { clearAdminCookie, isSameOriginPost, secretsEqual } from "./crypto";
 import { BadRequest, listAdminShares, parseExpiry, updateShare } from "./manage";
 import { gonePage } from "./pages";
@@ -399,8 +400,19 @@ export async function handleAdmin(request: Request, rawEnv: Env, url: URL): Prom
   }
 
   if (path === "/admin/connect") {
-    if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { ...baseHeaders, allow: "GET" } });
-    return adminHtml(adminConnectPage(env, url.origin, session, { welcome: url.searchParams.get("welcome") === "1" }));
+    if (request.method === "GET") {
+      const apps = await listConnectedApps(env, url.origin);
+      const notice = url.searchParams.get("disconnected") ? "App disconnected." : undefined;
+      return adminHtml(adminConnectPage(env, url.origin, session, apps, { welcome: url.searchParams.get("welcome") === "1", notice }));
+    }
+    if (request.method === "POST") {
+      const form = await readForm(request);
+      if (!(await verifyAdminCsrf(request, url, session, form))) return new Response("Forbidden", { status: 403, headers: baseHeaders });
+      const grantId = field(form, "grant_id");
+      if (grantId) await disconnectApp(env, url.origin, grantId);
+      return redirect("/admin/connect?disconnected=1");
+    }
+    return new Response("Method not allowed", { status: 405, headers: { ...baseHeaders, allow: "GET, POST" } });
   }
 
   return adminHtml(gonePage(env), 404);

@@ -1,6 +1,7 @@
 /** Server-rendered HTML for the owner dashboard, onboarding pages, and inline owner bar. */
 import type { AdminSession } from "./admin-auth";
 import { MIN_ADMIN_PASSWORD } from "./admin-auth";
+import type { ConnectedApp } from "./connect";
 import type { AdminShareSummary } from "./manage";
 import { escapeHtml } from "./markdown";
 import { adminHead, date, formatSize, layout } from "./pages";
@@ -443,22 +444,71 @@ export function adminShareDetailPage(
   });
 }
 
-export function adminConnectPage(env: Env, origin: string, session: AdminSession, options: { welcome?: boolean } = {}): string {
+const hostMatches = (host: string, domains: string[]) => {
+  const clean = host.toLowerCase().replace(/:\d+$/, "");
+  return domains.some((domain) => clean === domain || clean.endsWith(`.${domain}`));
+};
+
+export function adminConnectPage(
+  env: Env,
+  origin: string,
+  session: AdminSession,
+  apps: ConnectedApp[],
+  options: { welcome?: boolean; notice?: string } = {},
+): string {
   const host = new URL(origin).host;
   const mcpUrl = `${origin}/mcp`;
+  const csrf = `<input type="hidden" name="_csrf" value="${escapeHtml(session.csrf)}">`;
   const welcome = options.welcome
     ? `<div class="banner accent"><p><strong>Your Easylink site is ready.</strong> Connect your AI apps below, and approve each connection with a single click.</p><a class="btn-sm" href="/admin">Go to links</a></div>`
     : "";
+  const notice = options.notice ? `<div class="banner accent"><p>${escapeHtml(options.notice)}</p></div>` : "";
+  const hasClaude = apps.some((a) => hostMatches(a.host, ["claude.ai", "anthropic.com"]));
+  const hasChatGpt = apps.some((a) => hostMatches(a.host, ["chatgpt.com", "openai.com"]));
+  const hasGemini = apps.some((a) => hostMatches(a.host, ["google.com", "googleapis.com"]));
+  const connectedBadge = (on: boolean) => (on ? ' <span class="badge protected">Connected</span>' : "");
+
+  const connectedSection = apps.length
+    ? `<div class="panel">
+  <h3>Connected apps (${apps.length})</h3>
+  <p class="admin-sub" style="margin:0 0 12px">AI apps currently authorized to publish and manage links on this site.</p>
+  <ul class="app-conn-list">
+    ${apps
+      .map((app) => {
+        const where = app.loopback ? "App on your computer" : app.host || "OAuth app";
+        const meta = [where, `Connected ${shortDate(app.createdAt)}`].join(" · ");
+        return `<li>
+      <div>
+        <strong>${escapeHtml(app.name)}</strong>
+        <div class="link-meta">${escapeHtml(meta)}</div>
+      </div>
+      <form method="post" action="/admin/connect">
+        ${csrf}
+        <input type="hidden" name="grant_id" value="${escapeHtml(app.id)}">
+        <button class="btn-sm danger" type="submit">Disconnect</button>
+      </form>
+    </li>`;
+      })
+      .join("\n")}
+  </ul>
+</div>`
+    : `<div class="panel">
+  <h3>Connected apps</h3>
+  <p class="admin-sub" style="margin:0">No OAuth apps are connected yet. Add the MCP address below to Claude, ChatGPT, or Gemini to connect one.</p>
+</div>`;
+
   return adminLayout(env, host, session, {
     title: "Connect apps",
     active: "connect",
-    body: `${welcome}
+    body: `${welcome}${notice}
 <div class="admin-title-row">
   <div>
     <h1>Connect your apps</h1>
     <p class="admin-sub">Because you are signed in on this browser, approving an app takes one click, with no token to paste.</p>
   </div>
 </div>
+
+${connectedSection}
 
 <div class="panel">
   <h3>Your MCP connector address</h3>
@@ -471,7 +521,7 @@ export function adminConnectPage(env: Env, origin: string, session: AdminSession
 
 <div class="app-cards">
   <div class="app-card">
-    <h3>Claude (web, desktop, phone)</h3>
+    <h3>Claude (web, desktop, phone)${connectedBadge(hasClaude)}</h3>
     <ol>
       <li>Open <strong>Settings &rarr; Connectors</strong> in Claude.</li>
       <li>Click <strong>Add custom connector</strong> and paste the MCP URL above.</li>
@@ -479,7 +529,7 @@ export function adminConnectPage(env: Env, origin: string, session: AdminSession
     </ol>
   </div>
   <div class="app-card">
-    <h3>ChatGPT</h3>
+    <h3>ChatGPT${connectedBadge(hasChatGpt)}</h3>
     <ol>
       <li>Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">chatgpt.com/plugins</a>.</li>
       <li>Click <strong>Add &rarr; Add custom MCP server</strong> and paste the MCP URL above.</li>
@@ -487,7 +537,7 @@ export function adminConnectPage(env: Env, origin: string, session: AdminSession
     </ol>
   </div>
   <div class="app-card">
-    <h3>Gemini</h3>
+    <h3>Gemini${connectedBadge(hasGemini)}</h3>
     <ol>
       <li>Open <a href="https://gemini.google.com/customize/connectors" target="_blank" rel="noreferrer">gemini.google.com/customize/connectors</a>.</li>
       <li>Click <strong>Add custom connector</strong> and paste the MCP URL above.</li>
@@ -499,7 +549,7 @@ export function adminConnectPage(env: Env, origin: string, session: AdminSession
     <ol>
       <li>On the computer where you ran setup, the <code>easylink</code> command and skill are already ready.</li>
       <li>On another computer, clone Easylink, run <code>npm run install-skill</code>, then <code>easylink login ${escapeHtml(host)}</code>.</li>
-      <li>Run <code>easylink admin</code> anytime for a one-time link back to this dashboard.</li>
+      <li>CLI tools authenticate directly with your access token, so they do not appear in the OAuth list above.</li>
     </ol>
   </div>
 </div>`,

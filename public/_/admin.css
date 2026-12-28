@@ -356,11 +356,23 @@
   border-radius: 12px;
   background: var(--paper);
 }
-.app-card h3 { margin: 0 0 8px; font-size: 16px; }
+.app-card h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 16px; }
 .app-card ol { margin: 0; padding-left: 1.25em; color: var(--muted); font-size: 14px; }
 .app-card li { margin: 5px 0; }
 .app-card li strong { color: var(--ink); }
 .app-card a { overflow-wrap: anywhere; }
+.app-conn-list { list-style: none; margin: 0; padding: 0; }
+.app-conn-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.app-conn-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.app-conn-list li:first-child { padding-top: 0; }
 
 /* Inline owner bar on shared links (doc, file, wrapped page) */
 .owner-bar {

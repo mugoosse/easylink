@@ -1,5 +1,13 @@
 /** Lets AI apps (Claude, ChatGPT and others) connect over OAuth, then use the MCP tools. Signed-in owners approve in one click. */
-import { AuthorizationError, CimdFetchError, OAuthError, type OAuthHelpers, OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import {
+  AuthorizationError,
+  CimdFetchError,
+  getOAuthApi,
+  OAuthError,
+  type OAuthHelpers,
+  OAuthProvider,
+  type OAuthProviderOptions,
+} from "@cloudflare/workers-oauth-provider";
 import { getAdmin, getAdminSession, verifyAdminPassword, withSiteSettings } from "./admin-auth";
 import { isSameOriginPost, secretsEqual, tokenMark } from "./crypto";
 import { handleMcp } from "./mcp";
@@ -19,38 +27,97 @@ const isCurrent = async (env: Env, props: unknown) => {
   return typeof mark === "string" && secretsEqual(mark, await tokenMark(env));
 };
 
-const createProvider = (origin: string) =>
-  new OAuthProvider<Env>({
-    apiRoute: "/mcp",
-    apiHandler: {
-      async fetch(request, env, ctx) {
-        if (!(await isCurrent(env, (ctx as ExecutionContext & { props?: unknown }).props))) {
-          return new Response("The access token changed. Connect again.", {
-            status: 401,
-            headers: {
-              ...baseHeaders,
-              "www-authenticate": `Bearer error="invalid_token", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
-            },
-          });
+const providerOptions = (origin: string): OAuthProviderOptions<Env> => ({
+  apiRoute: "/mcp",
+  apiHandler: {
+    async fetch(request, env, ctx) {
+      if (!(await isCurrent(env, (ctx as ExecutionContext & { props?: unknown }).props))) {
+        return new Response("The access token changed. Connect again.", {
+          status: 401,
+          headers: {
+            ...baseHeaders,
+            "www-authenticate": `Bearer error="invalid_token", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
+          },
+        });
+      }
+      return handleMcp(request, env, origin);
+    },
+  },
+  defaultHandler: { fetch: (request, env) => authorize(request, env as ConnectEnv, new URL(request.url)) },
+  authorizeEndpoint: "/authorize",
+  tokenEndpoint: "/oauth/token",
+  clientRegistrationEndpoint: "/oauth/register",
+  clientIdMetadataDocumentEnabled: true,
+  scopesSupported: [SCOPE, "offline_access"],
+  requiredScopes: [SCOPE],
+  resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin], resource_name: new URL(origin).host },
+  // A connection ends after 90 days without use.
+  refreshTokenTTL: 90 * DAY,
+  refreshTokenIdleTTL: 90 * DAY,
+  async tokenExchangeCallback({ env, props }) {
+    if (!(await isCurrent(env, props))) throw new OAuthError("invalid_grant", { description: "The access token changed. Connect again." });
+  },
+});
+
+const createProvider = (origin: string) => new OAuthProvider<Env>(providerOptions(origin));
+
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  host: string;
+  loopback: boolean;
+  createdAt: number;
+  expiresAt: number | null;
+}
+
+const isLoopbackHost = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\]|::1)(:\d+)?$/i.test(host);
+
+/** Lists active OAuth app connections for the owner dashboard. */
+export async function listConnectedApps(env: Env, origin: string): Promise<ConnectedApp[]> {
+  const oauth = getOAuthApi(providerOptions(origin), env);
+  const currentMark = await tokenMark(env);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const apps: ConnectedApp[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const listed = await oauth.listUserGrants("owner", { limit: 50, cursor });
+    for (const grant of listed.items) {
+      if (grant.expiresAt && grant.expiresAt <= nowSec) continue;
+      const meta = (grant.metadata && typeof grant.metadata === "object" ? grant.metadata : {}) as Record<string, unknown>;
+      if (typeof meta.mark === "string" && !(await secretsEqual(meta.mark, currentMark))) continue;
+      let name = typeof meta.name === "string" && meta.name ? meta.name : "";
+      let host = typeof meta.host === "string" ? meta.host : "";
+      let loopback = meta.loopback === true;
+      if (!name || (!host && !loopback)) {
+        const client = await oauth.lookupClient(grant.clientId).catch(() => null);
+        if (!name) name = client?.clientName || grant.clientId;
+        const uri = grant.redirectUri || client?.redirectUris?.[0] || "";
+        const parsed = URL.parse(uri);
+        if (parsed?.host) {
+          loopback = isLoopbackHost(parsed.host);
+          host = loopback ? "" : parsed.host;
         }
-        return handleMcp(request, env, origin);
-      },
-    },
-    defaultHandler: { fetch: (request, env) => authorize(request, env as ConnectEnv, new URL(request.url)) },
-    authorizeEndpoint: "/authorize",
-    tokenEndpoint: "/oauth/token",
-    clientRegistrationEndpoint: "/oauth/register",
-    clientIdMetadataDocumentEnabled: true,
-    scopesSupported: [SCOPE, "offline_access"],
-    requiredScopes: [SCOPE],
-    resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin], resource_name: new URL(origin).host },
-    // A connection ends after 90 days without use.
-    refreshTokenTTL: 90 * DAY,
-    refreshTokenIdleTTL: 90 * DAY,
-    async tokenExchangeCallback({ env, props }) {
-      if (!(await isCurrent(env, props))) throw new OAuthError("invalid_grant", { description: "The access token changed. Connect again." });
-    },
-  });
+      }
+      apps.push({
+        id: grant.id,
+        name: name || "Connected app",
+        host,
+        loopback,
+        createdAt: grant.createdAt * 1000,
+        expiresAt: grant.expiresAt ? grant.expiresAt * 1000 : null,
+      });
+    }
+    if (!listed.cursor) break;
+    cursor = listed.cursor;
+  }
+  return apps.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function disconnectApp(env: Env, origin: string, grantId: string): Promise<void> {
+  if (!grantId) return;
+  const oauth = getOAuthApi(providerOptions(origin), env);
+  await oauth.revokeGrant(grantId, "owner");
+}
 
 // The addresses in the OAuth metadata depend on the hostname, and a Worker nearly always has just one.
 let provider: { origin: string; instance: OAuthProvider<Env> } | undefined;
@@ -120,13 +187,20 @@ async function decide(request: Request, env: ConnectEnv, url: URL): Promise<Resp
   }
 
   const { request: approved, headers } = await oauth.approveConsent(request, handle);
+  const app = await oauth.describeConsent(approved);
+  const mark = await tokenMark(env);
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved,
     userId: "owner",
-    metadata: {},
+    metadata: {
+      name: app.clientName,
+      host: app.clientDomain || (app.redirectIsLoopback ? "" : app.redirectHost),
+      loopback: app.redirectIsLoopback,
+      mark,
+    },
     // There is one permission, the one the page describes. Anything else an app asked for does not exist here.
     scope: [SCOPE, ...approved.scope.filter((scope) => scope === "offline_access")],
-    props: { mark: await tokenMark(env) },
+    props: { mark },
     revokeExistingGrants: false, // The same app on a phone and a laptop: two connections.
   });
   return redirect(redirectTo, headers);
