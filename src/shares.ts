@@ -79,6 +79,7 @@ export async function deleteShare(env: Env, id: string): Promise<void> {
 /** Daily: long-expired shares, plus uploads and deletes that never finished. */
 export async function cleanUp(env: Env): Promise<void> {
   const now = Date.now();
+  await env.DB.prepare("DELETE FROM admin_links WHERE expires_at <= ?").bind(now).run();
   // Marked in one statement, so a share renewed a moment earlier is not caught by a stale list.
   await env.DB.prepare("UPDATE shares SET deleted = 1 WHERE expires_at < ? OR (ready = 0 AND updated_at < ?)")
     .bind(now - GRACE, now - DAY)

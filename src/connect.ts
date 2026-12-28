@@ -1,6 +1,7 @@
-/** Lets AI apps (Claude, ChatGPT and others) connect over OAuth, then use the MCP tools. The owner approves with the API token. */
+/** Lets AI apps (Claude, ChatGPT and others) connect over OAuth, then use the MCP tools. Signed-in owners approve in one click. */
 import { AuthorizationError, CimdFetchError, OAuthError, type OAuthHelpers, OAuthProvider } from "@cloudflare/workers-oauth-provider";
-import { hmac, secretsEqual } from "./crypto";
+import { getAdmin, getAdminSession, verifyAdminPassword } from "./admin-auth";
+import { isSameOriginPost, secretsEqual, tokenMark } from "./crypto";
 import { handleMcp } from "./mcp";
 import { connectErrorPage, connectPage } from "./pages";
 import { baseHeaders, CONNECT_CSP, html } from "./public";
@@ -12,9 +13,6 @@ type ConnectEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 
 export const isConnectPath = (path: string) =>
   path === "/mcp" || path === "/authorize" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth-");
-
-/** Names the current API token without revealing it. Each connection carries it, so a new token disconnects every app. */
-const tokenMark = (env: Env) => hmac(env.SIGNING_SECRET, `connection:${env.API_TOKEN}`);
 
 const isCurrent = async (env: Env, props: unknown) => {
   const mark = (props as { mark?: unknown } | undefined)?.mark;
@@ -66,17 +64,30 @@ export async function handleConnect(request: Request, env: Env, ctx: ExecutionCo
 }
 
 /** Shows the form. The library's headers tie it to this browser, so another site cannot submit it. */
-async function ask(request: Request, env: ConnectEnv, url: URL, wrong = false): Promise<Response> {
+async function ask(request: Request, env: ConnectEnv, url: URL, error?: "wrong" | "locked"): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER;
   const asked = await oauth.parseAuthRequest(request);
   const app = await oauth.describeConsent(asked);
   const { handle, headers } = await oauth.beginConsent(asked);
-  const page = html(connectPage(env, url.host, app, handle, wrong), wrong ? 401 : 200, { "content-security-policy": CONNECT_CSP });
+  const session = await getAdminSession(request, env);
+  const hasPassword = session ? session.hasPassword : (await getAdmin(env)) !== null;
+  const status = error === "locked" ? 429 : error === "wrong" ? 401 : 200;
+  const page = html(
+    connectPage(env, url.host, app, handle, {
+      signedIn: Boolean(session),
+      hasPassword,
+      returnPath: `${url.pathname}${url.search}`,
+      error,
+    }),
+    status,
+    { "content-security-policy": CONNECT_CSP, "referrer-policy": "same-origin" },
+  );
   for (const cookie of headers.getSetCookie()) page.headers.append("set-cookie", cookie);
   return page;
 }
 
 async function decide(request: Request, env: ConnectEnv, url: URL): Promise<Response> {
+  if (!isSameOriginPost(request, url)) return new Response("Forbidden", { status: 403, headers: baseHeaders });
   const oauth = env.OAUTH_PROVIDER;
   const form = await request.clone().formData().catch(() => new FormData());
   const field = (name: string) => {
@@ -89,16 +100,26 @@ async function decide(request: Request, env: ConnectEnv, url: URL): Promise<Resp
     return response;
   };
 
+  const handle = field("handle");
   if (field("decision") === "cancel") {
-    const { headers } = await oauth.denyConsent(request, field("handle"));
+    const { headers } = await oauth.denyConsent(request, handle);
     return redirect(headers.get("location") ?? "/", headers);
   }
-  // The token is long and random, so guessing it is hopeless and needs no lockout.
-  if (!env.API_TOKEN || !(await secretsEqual(field("token"), env.API_TOKEN))) {
-    // The query still holds the app's request, so the form can simply be shown again.
-    return ask(new Request(url, { headers: request.headers }), env, url, true);
+  if (!handle) return html(connectErrorPage(env, "This request is incomplete or has expired."), 400);
+
+  const session = await getAdminSession(request, env);
+  if (!session) {
+    const submitted = field("token");
+    // Check the random API token first so using it never counts against the owner password lockout.
+    const isApiToken = Boolean(env.API_TOKEN) && (await secretsEqual(submitted, env.API_TOKEN));
+    if (!isApiToken) {
+      const check = await verifyAdminPassword(env, submitted);
+      if (check.status === "locked") return ask(new Request(url, { headers: request.headers }), env, url, "locked");
+      if (check.status !== "ok") return ask(new Request(url, { headers: request.headers }), env, url, "wrong");
+    }
   }
-  const { request: approved, headers } = await oauth.approveConsent(request, field("handle"));
+
+  const { request: approved, headers } = await oauth.approveConsent(request, handle);
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved,
     userId: "owner",

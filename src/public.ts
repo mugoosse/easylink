@@ -1,7 +1,9 @@
-import { type EventKind, record } from "./analytics";
+import { getAdminSession } from "./admin-auth";
+import { ownerBarHtml } from "./admin-pages";
+import { type EventKind, record, stats } from "./analytics";
 import { hashPassword, hasUnlockCookie, secretsEqual, unlockCookie } from "./crypto";
 import { renderMarkdown } from "./markdown";
-import { docPage, filePage, gatePage, gonePage, homePage } from "./pages";
+import { docPage, filePage, gatePage, gonePage, homePage, ownerHtmlPage } from "./pages";
 import { ATTACHMENT_NAME, attachmentKey, contentKey, getShare, ID_PATTERN, isLive, mediaSizes, type Share } from "./shares";
 
 const MAX_FAILURES = 5;
@@ -12,9 +14,11 @@ const LOCKOUT = 15 * 60 * 1000;
 export const CONNECT_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data:; media-src 'self' https:; base-uri 'none'; frame-ancestors 'none'";
 const PAGE_CSP = `${CONNECT_CSP}; form-action 'self'`;
+const OWNER_FRAME_CSP = `${PAGE_CSP}; frame-src 'self'`;
 /** A shared HTML page runs its own scripts, but in an opaque origin: no access to this site's cookies or other links. */
-const SANDBOX_CSP =
-  "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; frame-ancestors 'none'";
+const SANDBOX_DIRECTIVE = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads";
+const SANDBOX_CSP = `${SANDBOX_DIRECTIVE}; frame-ancestors 'none'`;
+const OWNER_SANDBOX_CSP = `${SANDBOX_DIRECTIVE} allow-top-navigation-by-user-activation; frame-ancestors 'self'`;
 const RAW_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 export const baseHeaders = {
@@ -71,7 +75,7 @@ const attachmentHeader = (filename: string) =>
 
 const isMedia = (type: string) => /^(image|video|audio)\//.test(type);
 
-async function unlock(request: Request, env: Env, ctx: ExecutionContext, share: Share): Promise<Response> {
+async function unlock(request: Request, env: Env, ctx: ExecutionContext, share: Share, skipAnalytics: boolean): Promise<Response> {
   if (!share.password_hash || !share.password_salt) {
     return new Response(null, { status: 303, headers: { ...baseHeaders, location: request.url } });
   }
@@ -94,14 +98,14 @@ async function unlock(request: Request, env: Env, ctx: ExecutionContext, share: 
   if (!reserved) return html(gatePage(env, "locked"), 429);
 
   if (!(await secretsEqual(await hashPassword(submitted, share.password_salt), share.password_hash))) {
-    ctx.waitUntil(record(env, request, share.id, "unlock_failed"));
+    if (!skipAnalytics) ctx.waitUntil(record(env, request, share.id, "unlock_failed"));
     return reserved.locked_until ? html(gatePage(env, "locked"), 429) : html(gatePage(env, "wrong"), 401);
   }
 
   await env.DB.prepare("UPDATE shares SET failed_attempts = 0, locked_until = NULL WHERE id = ? AND password_hash = ?")
     .bind(share.id, share.password_hash)
     .run();
-  ctx.waitUntil(record(env, request, share.id, "unlock"));
+  if (!skipAnalytics) ctx.waitUntil(record(env, request, share.id, "unlock"));
   return new Response(null, {
     status: 303,
     headers: {
@@ -122,17 +126,27 @@ export async function handlePublic(request: Request, env: Env, ctx: ExecutionCon
   // The slug after the ID is decoration: /abc and /abc-any-title are the same link.
   const match = new RegExp(`^/(${ID_PATTERN})(?:-[a-z0-9-]*|/a/(${ATTACHMENT_NAME}))?$`).exec(url.pathname);
   const share = match?.[1] ? await getShare(env, match[1]) : null;
-  if (!match || !isLive(share)) return html(gonePage(env), 404);
-  const attachment = match[2];
+  const attachment = match?.[2];
+  const adminSession = match && share ? await getAdminSession(request, env) : null;
+  const visitorPreview = url.searchParams.get("as") === "visitor";
+  const asOwner = Boolean(adminSession && !visitorPreview);
 
-  if (request.method === "POST") return attachment ? html(gonePage(env), 404) : unlock(request, env, ctx, share);
+  if (!match || !share || !isLive(share)) {
+    // Let a signed-in owner jump straight to an expired share's management page to extend or delete it.
+    if (match && share && share.ready === 1 && !attachment && asOwner && request.method === "GET") {
+      return new Response(null, { status: 303, headers: { ...baseHeaders, location: `/admin/links/${share.id}` } });
+    }
+    return html(gonePage(env), 404);
+  }
 
-  /** Counts a page or file that was really served. */
+  if (request.method === "POST") return attachment ? html(gonePage(env), 404) : unlock(request, env, ctx, share, Boolean(adminSession));
+
+  /** Counts a page or file that was really served, skipping the signed-in owner's own visits. */
   const tracked = (kind: EventKind, response: Response) => {
-    if (request.method === "GET" && (response.ok || kind === "gate")) ctx.waitUntil(record(env, request, share.id, kind));
+    if (!adminSession && request.method === "GET" && (response.ok || kind === "gate")) ctx.waitUntil(record(env, request, share.id, kind));
     return response;
   };
-  if (share.password_hash && !(await hasUnlockCookie(request, env.SIGNING_SECRET, share.id, share.password_hash))) {
+  if (share.password_hash && !asOwner && !(await hasUnlockCookie(request, env.SIGNING_SECRET, share.id, share.password_hash))) {
     const gate = html(gatePage(env), 401);
     return attachment ? gate : tracked("gate", gate);
   }
@@ -155,6 +169,10 @@ export async function handlePublic(request: Request, env: Env, ctx: ExecutionCon
     return /^(bytes=0-.*)?$/.test(request.headers.get("range") ?? "") ? tracked("download", response) : response;
   }
 
+  const ownerBar = () => (asOwner ? stats(env, share.id).then((data) => ownerBarHtml(url.origin, adminSession!, share, data)) : Promise.resolve(""));
+  // Pages carrying inline owner forms need same-origin referrer policy so form POSTs send the real Origin header.
+  const ownerExtra: Record<string, string> = asOwner ? { "referrer-policy": "same-origin" } : {};
+
   if (share.kind === "file") {
     const isPdf = share.content_type === "application/pdf";
     if (url.searchParams.has("raw") && (isPdf || isMedia(share.content_type))) {
@@ -162,18 +180,44 @@ export async function handlePublic(request: Request, env: Env, ctx: ExecutionCon
       const csp: Record<string, string> = isPdf ? {} : { "content-security-policy": RAW_CSP };
       return serveObject(request, env, key, () => ({ "content-type": share.content_type, ...csp }));
     }
-    return tracked("view", html(filePage(env, url.origin, share)));
+    return tracked("view", html(filePage(env, url.origin, share, await ownerBar()), 200, ownerExtra));
+  }
+
+  if (share.kind === "page" && asOwner && !url.searchParams.has("frame")) {
+    const frameParams = new URLSearchParams(url.searchParams);
+    frameParams.set("frame", "1");
+    return html(ownerHtmlPage(env, share, await ownerBar(), `${url.pathname}?${frameParams}`), 200, {
+      ...ownerExtra,
+      "content-security-policy": OWNER_FRAME_CSP,
+    });
   }
 
   const source = await env.FILES.get(key);
   if (!source) return html(gonePage(env), 404);
   if (share.kind === "page") {
-    return tracked(
-      "view",
-      new Response(source.body, {
-        headers: { ...baseHeaders, "content-type": "text/html; charset=utf-8", "content-security-policy": SANDBOX_CSP },
-      }),
-    );
+    const isOwnerFrame = asOwner && url.searchParams.has("frame");
+    const response = new Response(source.body, {
+      headers: {
+        ...baseHeaders,
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": isOwnerFrame ? OWNER_SANDBOX_CSP : SANDBOX_CSP,
+      },
+    });
+    if (isOwnerFrame) {
+      // Rewrite non-fragment links without a target so user clicks navigate the top window instead of breaking inside the sandboxed frame.
+      return new HTMLRewriter()
+        .on("a[href]", {
+          element(el) {
+            const href = (el.getAttribute("href") ?? "").trim();
+            if (href && !href.startsWith("#") && !el.getAttribute("target")) el.setAttribute("target", "_top");
+          },
+        })
+        .transform(response);
+    }
+    return tracked("view", response);
   }
-  return tracked("view", html(docPage(env, url.origin, share, renderMarkdown(await source.text(), share.id, share.title, mediaSizes(share)))));
+  return tracked(
+    "view",
+    html(docPage(env, url.origin, share, renderMarkdown(await source.text(), share.id, share.title, mediaSizes(share)), await ownerBar()), 200, ownerExtra),
+  );
 }

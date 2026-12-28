@@ -1,4 +1,5 @@
 /** The token-protected API behind the `easylink` command. */
+import { createAdminLink, getAdmin } from "./admin-auth";
 import { stats } from "./analytics";
 import { secretsEqual } from "./crypto";
 import { BadRequest, createShare, listShares, MAX_DOC, MIME_TYPE, present, updateShare } from "./manage";
@@ -33,6 +34,17 @@ async function store(request: Request, env: Env, id: string, key: string, limit:
 
 async function route(request: Request, env: Env, url: URL): Promise<Response> {
   const { method } = request;
+  if (url.pathname === "/api/admin/link") {
+    if (method !== "POST") return json({ error: "method not allowed" }, 405);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const purpose = body?.purpose === "setup" ? "setup" : body?.purpose === undefined || body?.purpose === "login" ? "login" : null;
+    if (!purpose) throw new BadRequest("purpose must be setup or login");
+    if (body?.only_if_unset === true && (await getAdmin(env)) !== null) {
+      return json({ setup: false, admin_url: `${url.origin}/admin` });
+    }
+    const created = await createAdminLink(env, url.origin, purpose);
+    return json({ setup: purpose === "setup", admin_url: `${url.origin}/admin`, ...created }, 201);
+  }
   if (url.pathname === "/api/shares") {
     if (method === "GET") return json({ shares: await listShares(env, url.origin) });
     if (method === "POST") return json(await createShare(env, url.origin, await readJson(request)), 201);

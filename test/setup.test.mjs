@@ -43,7 +43,7 @@ fs.writeFileSync(file, JSON.stringify(state));
 const FAKE_NETWORK = `
 import { appendFileSync, readFileSync } from "node:fs";
 globalThis.fetch = async (url, options) => {
-  const { live, dns, mail, mailAlias, dnsStatus = 0, down, secrets } = JSON.parse(readFileSync(process.env.FAKE_STATE, "utf8"));
+  const { live, dns, mail, mailAlias, dnsStatus = 0, down, secrets, adminReady, failAdminLink, adminLinkBody } = JSON.parse(readFileSync(process.env.FAKE_STATE, "utf8"));
   const type = String(url).includes("dns-query") && new URL(url).searchParams.get("type");
   if (type === "MX") return Response.json({ Status: 0, Answer: mail && [{ data: "10 " + mail }] });
   if (type === "CNAME" && String(url).includes("name=mail.")) return Response.json({ Status: 0, Answer: mailAlias && [{ data: mailAlias }] });
@@ -52,7 +52,16 @@ globalThis.fetch = async (url, options) => {
   if (down) throw new Error("no certificate");
   if (options?.headers?.authorization) {
     if (!live) throw new Error("the token went to a site that is not ours");
-    return new Response(null, { status: options.headers.authorization === "Bearer " + secrets.API_TOKEN ? 200 : 401 });
+    if (options.headers.authorization !== "Bearer " + secrets.API_TOKEN) return new Response(null, { status: 401 });
+    if (String(url).endsWith("/api/admin/link")) {
+      if (failAdminLink) return new Response("boom", { status: 500 });
+      if (adminLinkBody) return Response.json(adminLinkBody);
+      const body = JSON.parse(options.body || "{}");
+      const origin = new URL(url).origin;
+      if (body.only_if_unset && adminReady) return Response.json({ setup: false, admin_url: origin + "/admin" });
+      return Response.json({ setup: true, url: origin + "/admin/enter/one-time-setup-token", admin_url: origin + "/admin" }, { status: 201 });
+    }
+    return new Response(null, { status: 200 });
   }
   return Response.json({ site: live ?? "another site" });
 };`;
@@ -102,6 +111,7 @@ test("a first setup, then an update that keeps the token, secrets and own change
   assert.deepEqual(login(), { url: "https://links.example.com", token: secrets.API_TOKEN });
   assert.ok(secrets.API_TOKEN.length > 40 && secrets.SIGNING_SECRET.length > 40);
   assert.ok(!first.text.includes(secrets.API_TOKEN), "the token must not be printed");
+  assert.match(first.text, /https:\/\/links\.example\.com\/admin\/enter\/one-time-setup-token/);
   if (process.platform !== "win32") {
     assert.equal(statSync(join(home, ".config/easylink/config.json")).mode & 0o777, 0o600);
     assert.ok(lstatSync(join(home, ".local/bin/easylink")).isSymbolicLink());
@@ -110,15 +120,33 @@ test("a first setup, then an update that keeps the token, secrets and own change
   assert.ok(!existsSync(join(home, ".codex")));
 
   writeFileSync(join(folder, "wrangler.jsonc"), JSON.stringify({ ...config(), limits: { cpu_ms: 50 } }));
-  change({ dns: "104.21.0.1" });
+  change({ dns: "104.21.0.1", adminReady: true });
   const again = setup([]);
   assert.equal(again.status, 0, again.text);
+  assert.match(again.text, /Dashboard: https:\/\/links\.example\.com\/admin/);
+  assert.doesNotMatch(again.text, /one-time-setup-token/);
   assert.deepEqual(state().secrets, secrets);
   assert.deepEqual(config().limits, { cpu_ms: 50 });
   assert.equal(config().vars.OWNER_URL, "https://example.com/");
   assert.equal(state().log.filter((line) => /create/.test(line)).length, 3);
 
-  assert.equal(setup(["--new-token"]).status, 0);
+  const reset = setup(["--reset-password"]);
+  assert.equal(reset.status, 0, reset.text);
+  assert.match(reset.text, /one-time-setup-token/);
+
+  change({ failAdminLink: true });
+  const failedReset = setup(["--reset-password"]);
+  assert.equal(failedReset.status, 1);
+  assert.match(failedReset.text, /Could not create a password reset link/);
+  change({ failAdminLink: false, adminLinkBody: { setup: false, url: "https://links.example.com/admin/enter/fake" } });
+  assert.equal(setup(["--reset-password"]).status, 1);
+  change({ adminLinkBody: { setup: true, url: "https://evil.example/admin/enter/fake" } });
+  assert.equal(setup(["--reset-password"]).status, 1);
+  change({ adminLinkBody: null });
+
+  const rotated = setup(["--new-token"]);
+  assert.equal(rotated.status, 0, rotated.text);
+  assert.match(rotated.text, /one-time-setup-token/);
   assert.notEqual(state().secrets.API_TOKEN, secrets.API_TOKEN);
   assert.equal(state().secrets.SIGNING_SECRET, secrets.SIGNING_SECRET);
   assert.equal(login().token, state().secrets.API_TOKEN);

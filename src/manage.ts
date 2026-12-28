@@ -4,7 +4,21 @@ import { ATTACHMENT_NAME, contentKey, deleteOldVersions, getShare, type Share, s
 
 export const MAX_DOC = 2 * 1024 * 1024;
 const MIN_PASSWORD = 6;
+const HOUR = 60 * 60 * 1000;
 export const MIME_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
+
+/** 12h, 7d, 4w, a date (lasts through that day, UTC) or never, as epoch milliseconds. */
+export function parseExpiry(value: string, now = Date.now()): number | null {
+  if (value === "never") return null;
+  const [, amount, unit] = /^(\d{1,5})([hdw])$/.exec(value) ?? [];
+  if (amount && unit) return now + Number(amount) * { h: 1, d: 24, w: 168 }[unit as "h" | "d" | "w"] * HOUR;
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T23:59:59Z`) : Number.NaN;
+  // Date.parse rolls 31 February over to March; a real date survives the round trip.
+  if (Number.isNaN(end) || !new Date(end).toISOString().startsWith(value)) {
+    throw new BadRequest("expires takes 12h, 7d, 4w, a date like 2027-01-31, or never");
+  }
+  return end;
+}
 
 export class BadRequest extends Error {
   constructor(
@@ -165,5 +179,31 @@ export async function listShares(env: Env, origin: string) {
      FROM shares s LEFT JOIN events e ON e.share_id = s.id AND e.bot = 0
      WHERE s.ready = 1 AND s.deleted = 0 GROUP BY s.id ORDER BY s.created_at DESC LIMIT 200`,
   ).all<Share & { views: number; downloads: number }>();
-  return results.map((share) => present(origin, share));
+  return results.map((share) => ({ ...present(origin, share), views: share.views, downloads: share.downloads }));
+}
+
+export type AdminShareSummary = ReturnType<typeof present> & {
+  views: number;
+  visitors: number;
+  downloads: number;
+  last_view_at: number | null;
+};
+
+export async function listAdminShares(env: Env, origin: string): Promise<AdminShareSummary[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT s.*,
+            COALESCE(SUM(e.kind = 'view'), 0) AS views,
+            COUNT(DISTINCT CASE WHEN e.kind = 'view' THEN e.visitor END) AS visitors,
+            COALESCE(SUM(e.kind = 'download'), 0) AS downloads,
+            MAX(CASE WHEN e.kind = 'view' THEN e.at END) AS last_view_at
+     FROM shares s LEFT JOIN events e ON e.share_id = s.id AND e.bot = 0
+     WHERE s.ready = 1 AND s.deleted = 0 GROUP BY s.id ORDER BY s.created_at DESC`,
+  ).all<Share & { views: number; visitors: number; downloads: number; last_view_at: number | null }>();
+  return results.map((share) => ({
+    ...present(origin, share),
+    views: share.views,
+    visitors: share.visitors,
+    downloads: share.downloads,
+    last_view_at: share.last_view_at,
+  }));
 }

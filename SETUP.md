@@ -47,17 +47,19 @@ If their login has several accounts, setup lists them. Ask which one holds the d
 
 Write a short welcome document, publish it with `easylink publish`, and give them the link to open. Ask whether you may delete it afterwards. If the command is not found, use `python3 skill/easylink/bin/easylink` in this folder (on Windows `py -3 skill/easylink/bin/easylink`).
 
-## 6. Connect their other apps
+## 6. Set your admin password and connect their apps
 
-Ask which they use, and do these one by one:
+Setup prints a one-time link valid for 15 minutes. Give them that link to open in their browser. They choose an admin password there (advise them to save it in their password manager), which signs their browser into their dashboard and takes them straight to the **Connect apps** page.
 
-- **Claude** on the web, desktop or phone: in the connector settings they add a custom connector with the address `https://<address>/mcp` and leave the sign-in choices as they are. Adding it once covers all three.
+Because their browser is now signed in, connecting each app takes one click with no token to paste. Ask which apps they use, and walk through them one by one using the address `https://<address>/mcp`:
+
+- **Claude** on the web, desktop or phone: in the connector settings they add a custom connector with `https://<address>/mcp` and leave the sign-in choices as they are. Adding it once covers all three.
 - **ChatGPT:** at <https://chatgpt.com/plugins> they click **Add**, then **Add custom MCP server**, enter a name and the same address, accept the warning and create it as a plugin. In a chat they choose it with `@`. Not every plan may allow publishing.
 - **Gemini:** at <https://gemini.google.com/customize/connectors> they add a custom connector with the same address. It is not available everywhere.
 - **Claude Code and Codex on this computer** are ready, also inside other apps such as T3 Code. They may need a new session to notice.
 
-Menus change, so if a step does not match what they see, look up the current one. A page on their own site then asks for the access token. Run `easylink token`, which copies it without showing it, and tell them to paste it there. Advise them to keep it in their password manager.
+Menus change, so if a step does not match what they see, look up the current one. If the setup link expires before they open it, run `npm run setup -- --reset-password` to print a fresh one.
 
 ## 7. Finish
 
-Tell them, briefly: their address, what they can now say ("share this with a password", "did anyone open it?"), where the folder is, and that "update Easylink" is all they need to say to you later. For that, run `git pull && npm install && npm run setup` in the folder.
+Tell them, briefly: their address, their dashboard at `https://<address>/admin` (where they can see all links, analytics, and manage any shared link directly from the top owner bar), what they can now say ("share this with a password", "did anyone open it?", "open my dashboard"), where the folder is, and that "update Easylink" is all they need to say to you later. For that, run `git pull && npm install && npm run setup` in the folder.
