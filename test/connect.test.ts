@@ -1,7 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { updateShare } from "../src/manage";
-import { parseExpiry } from "../src/mcp";
+import { parseExpiry, updateShare } from "../src/manage";
 import { api, call, ORIGIN, publish, release } from "./helpers";
 
 const CALLBACK = "https://app.test/callback";
@@ -163,7 +162,12 @@ describe("tools", () => {
       ["list_links", true],
       ["get_link_stats", true],
       ["delete_link", false],
+      ["open_dashboard", false],
     ]);
+    const dashboardBefore = await tool(token, "open_dashboard");
+    expect(dashboardBefore.isError).toBe(false);
+    expect(dashboardBefore.data.url).toBeUndefined();
+    expect(dashboardBefore.data.dashboard).toBe(`${ORIGIN}/admin`);
   });
 
   it("publishes, reads, changes, counts and deletes one link", async () => {

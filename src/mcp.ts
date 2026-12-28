@@ -1,11 +1,11 @@
 /** The tools an AI app gets once connected. A chat can only send text, so files go through the CLI. */
 import { type CallToolResult, createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { createAdminLink, getAdmin } from "./admin-auth";
 import { stats } from "./analytics";
-import { BadRequest, createShare, listShares, MAX_DOC, present, updateShare } from "./manage";
+import { BadRequest, createShare, listShares, MAX_DOC, parseExpiry, present, updateShare } from "./manage";
 import { ATTACHMENT_NAME, attachmentKey, contentKey, deleteFiles, deleteShare, getShare, ID_PATTERN, mediaSizes, type Share, shareUrl, type Sizes, versionPrefix } from "./shares";
 
-const HOUR = 60 * 60 * 1000;
 const MAX_READ = 200_000;
 
 const INSTRUCTIONS = `Publishes documents and web pages as private links on the user's own site.
@@ -14,19 +14,6 @@ const INSTRUCTIONS = `Publishes documents and web pages as private links on the 
 - These tools take text. If you can run commands and have this site's command or skill (\`easylink\`), use that instead: it also publishes files, pictures and videos.
 - To change something already shared, update it so its link stays the same.
 - Reply with the link on its own line, then the password (shown only once) and the expiry if there are any. Suggest sending the password separately from the link.`;
-
-/** 12h, 7d, 4w, a date (lasts through that day, UTC) or never, as epoch milliseconds. */
-export function parseExpiry(value: string, now = Date.now()): number | null {
-  if (value === "never") return null;
-  const [, amount, unit] = /^(\d{1,5})([hdw])$/.exec(value) ?? [];
-  if (amount && unit) return now + Number(amount) * { h: 1, d: 24, w: 168 }[unit as "h" | "d" | "w"] * HOUR;
-  const end = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T23:59:59Z`) : Number.NaN;
-  // Date.parse rolls 31 February over to March; a real date survives the round trip.
-  if (Number.isNaN(end) || !new Date(end).toISOString().startsWith(value)) {
-    throw new BadRequest("expires takes 12h, 7d, 4w, a date like 2027-01-31, or never");
-  }
-  return end;
-}
 
 async function find(env: Env, link: string): Promise<Share> {
   const path = URL.parse(link)?.pathname ?? link;
@@ -239,7 +226,7 @@ function createServer(env: Env, origin: string): McpServer {
     "get_link_stats",
     {
       title: "See who opened a link",
-      description: "Views, daily unique visitors, downloads, countries and devices for one link. It cannot tell who a visitor is, and it includes the user's own visits.",
+      description: "Views, daily unique visitors, downloads, countries and devices for one link. It cannot tell who a visitor is, and skips visits made while signed into the dashboard.",
       inputSchema: z.object({ link }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -263,6 +250,31 @@ function createServer(env: Env, origin: string): McpServer {
       const share = await find(env, link);
       await deleteShare(env, share.id);
       return `Deleted "${share.title}". Its link no longer works.`;
+    }),
+  );
+
+  server.registerTool(
+    "open_dashboard",
+    {
+      title: "Open the dashboard",
+      description: "Create a short-lived, single-use link to sign into the user's Easylink dashboard in a browser, where they can browse all links, inspect analytics, and connect apps.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    guard(async () => {
+      if (!(await getAdmin(env))) {
+        return {
+          dashboard: `${origin}/admin`,
+          note: "Set your admin password first by running `npm run setup` (or `easylink admin --reset-password`) on your computer, then ask again for a sign-in link.",
+        };
+      }
+      const { url, expires_at } = await createAdminLink(env, origin, "login");
+      return {
+        url,
+        dashboard: `${origin}/admin`,
+        expires: iso(expires_at),
+        note: "Single-use sign-in link, valid for 10 minutes. Open it in a browser and click Continue.",
+      };
     }),
   );
 

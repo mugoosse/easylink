@@ -1,224 +1,308 @@
 WEBVTT
 
 1
-00:00:00.700 --> 00:00:03.951
+00:00:00.660 --> 00:00:03.851
 You asked your AI for a
 plan, or a small calculator,
 
 2
-00:00:04.301 --> 00:00:06.032
+00:00:04.141 --> 00:00:05.872
 and now someone else needs to see it.
 
 3
-00:00:06.742 --> 00:00:09.313
-Paste it into a message,
+00:00:06.422 --> 00:00:08.873
+Paste that into a message,
 and the layout is gone.
 
 4
-00:00:10.043 --> 00:00:12.014
-Send a file, and you can't correct it,
+00:00:09.523 --> 00:00:12.014
+Send a file instead, and
+you can't correct it,
 
 5
-00:00:12.244 --> 00:00:14.915
+00:00:12.164 --> 00:00:15.035
 you can't take it back, and you
-don't know if it was opened.
+don't know if anyone opened it.
 
 6
-00:00:15.825 --> 00:00:18.275
+00:00:15.705 --> 00:00:18.035
 With Easylink, you tell
-the AI to share it,
+your AI to share it,
 
 7
-00:00:18.466 --> 00:00:20.956
+00:00:18.206 --> 00:00:20.756
 and it answers with a private
-link on your own site.
+link on a site you own.
 
 8
-00:00:22.666 --> 00:00:24.857
-You make something, and
-you ask for a link.
+00:00:22.127 --> 00:00:24.397
+Once it's set up, sharing takes one line.
 
 9
-00:00:25.167 --> 00:00:27.698
-It comes back, and you send
-it to whoever you like.
+00:00:25.027 --> 00:00:29.479
+You make something, ask for a link, and
+send that link to whoever you like.
 
 10
-00:00:28.388 --> 00:00:30.519
-They open it without an account or an app.
+00:00:30.089 --> 00:00:33.060
+They open it straight away,
+with no account and no app.
 
 11
-00:00:31.269 --> 00:00:33.960
-After that you can lock
-it, change what it shows,
+00:00:33.590 --> 00:00:35.941
+Because it stays on your
+site, you can lock it,
 
 12
-00:00:34.190 --> 00:00:36.161
-see if it was opened, and take it down.
+00:00:36.111 --> 00:00:39.202
+change what it shows, see if it
+was opened, and take it down.
 
 13
-00:00:37.951 --> 00:00:41.342
-Sam is opening a café, and
-has a plan to send round.
+00:00:40.512 --> 00:00:44.063
+Take Sam, who is opening a café
+and has a plan to send round.
 
 14
-00:00:41.672 --> 00:00:43.163
+00:00:44.333 --> 00:00:45.743
 Sam says: share this.
 
 15
-00:00:43.473 --> 00:00:44.503
+00:00:46.034 --> 00:00:47.034
 Back comes a link.
 
 16
-00:00:45.733 --> 00:00:49.274
-Claude, ChatGPT and Gemini
-can do that for documents
+00:00:48.034 --> 00:00:51.575
+That works from Claude, ChatGPT
+and Gemini for documents
 
 17
-00:00:49.314 --> 00:00:52.445
+00:00:51.615 --> 00:00:54.526
 and interactive pages, on
 the web or on your phone.
 
 18
-00:00:53.395 --> 00:00:56.747
-An agent on your computer,
-like Claude Code or Codex,
+00:00:55.236 --> 00:00:58.247
+If you also use Claude Code
+or Codex on your computer,
 
 19
-00:00:57.017 --> 00:00:58.627
-can share any other file too.
+00:00:58.497 --> 00:01:00.128
+it can share any other file too.
 
 20
-00:01:00.497 --> 00:01:03.208
-The café is made up, but
+00:01:01.518 --> 00:01:04.149
+The café is made up, though
 these pages are real.
 
 21
-00:01:03.898 --> 00:01:06.869
-The plan is laid out for
-reading, with a floor plan,
+00:01:04.759 --> 00:01:09.090
+That plan opens as a reading page,
+with a floor plan, a table of costs,
 
 22
-00:01:06.959 --> 00:01:09.490
-a table of costs, and a recipe to copy.
+00:01:09.241 --> 00:01:12.972
+and a recipe to copy, and it
+fits a phone in light or dark.
 
 23
-00:01:10.381 --> 00:01:12.252
-It fits a phone, light or dark.
+00:01:13.922 --> 00:01:17.463
+Sam's break-even calculator still
+works too, so when someone drags
 
 24
-00:01:13.342 --> 00:01:15.153
-The calculator still calculates.
+00:01:17.503 --> 00:01:22.475
+the profit per cup up, break-even
+drops from 106 cups a day to 73.
 
 25
-00:01:15.444 --> 00:01:21.518
-Drag the profit per cup up, and Sam breaks
-even at 73 cups a day, down from 106.
+00:01:23.485 --> 00:01:26.416
+Pictures, videos and voice
+notes play right on the page,
 
 26
-00:01:22.748 --> 00:01:25.820
-Pictures, videos and voice
-notes open on the page.
+00:01:26.566 --> 00:01:28.696
+while any other file
+gets a download button.
 
 27
-00:01:26.451 --> 00:01:28.422
-Any other file gets a download button.
+00:01:30.047 --> 00:01:33.438
+Anyone who has a link can open it,
+unless you put a password on it.
 
 28
-00:01:30.112 --> 00:01:33.863
-Anyone who has the link can open
-it, unless you ask for a password.
+00:01:33.968 --> 00:01:37.919
+With a password, the page won't even show
+its title until the right one goes in.
 
 29
-00:01:34.513 --> 00:01:37.704
-Then the page won't say what's behind
-it until the right one goes in.
+00:01:39.249 --> 00:01:40.880
+Say the opening moves by a week.
 
 30
-00:01:39.475 --> 00:01:41.165
-Then the opening moves by a week.
+00:01:41.170 --> 00:01:45.661
+Sam asks for that change, and the very
+same link now reads the 13th of March.
 
 31
-00:01:41.515 --> 00:01:45.687
-Sam asks for the change, and the same
-link now says the 13th of March.
+00:01:47.052 --> 00:01:50.803
+You can ask your AI if anyone opened
+a link, so you never have to guess.
 
 32
-00:01:47.057 --> 00:01:48.367
-Did anyone open it yet?
+00:01:51.413 --> 00:01:54.724
+Even better, you don't have to dig
+through old chats to keep track of them,
 
 33
-00:01:48.977 --> 00:01:52.228
-Sam's plan has 16 views:
-nine from WhatsApp,
+00:01:54.974 --> 00:01:58.165
+because your site has a private
+dashboard behind your own password.
 
 34
-00:01:52.418 --> 00:01:54.549
-five from Gmail, and two from Slack.
+00:01:58.955 --> 00:02:01.576
+Every link sits there with
+thirty days of views and
 
 35
-00:01:55.959 --> 00:01:59.590
-Files stop after seven days,
-unless you ask for something else.
+00:02:01.616 --> 00:02:04.387
+which apps readers came
+from, never their names:
 
 36
-00:02:00.161 --> 00:02:02.211
-Documents stay up until you remove them.
+00:02:04.697 --> 00:02:07.328
+Sam's plan has 16 views across WhatsApp,
 
 37
-00:02:02.561 --> 00:02:05.792
-After that, the reader is told
-to ask Sam for a new link.
+00:02:07.538 --> 00:02:10.609
+Gmail and Slack, with
+Sam's own visits left out.
 
 38
-00:02:07.503 --> 00:02:11.534
-To get your own, paste one message
-into an AI agent on your computer.
+00:02:11.579 --> 00:02:14.440
+And whenever you open one of
+your own links while signed in,
 
 39
-00:02:11.864 --> 00:02:15.215
-It guides you step by step, and
-some things you click yourself.
+00:02:14.480 --> 00:02:16.571
+a small bar sits at the top of the page.
 
 40
-00:02:15.945 --> 00:02:19.336
-You need a Cloudflare account, because
-that's where your links will live.
+00:02:17.281 --> 00:02:20.512
+Open it to check views, change
+the password or end date,
 
 41
-00:02:19.646 --> 00:02:21.557
-Normal personal use is free there,
+00:02:20.642 --> 00:02:22.253
+or take that link down right there,
 
 42
-00:02:21.767 --> 00:02:25.218
-but Cloudflare does ask for a
-payment method for file storage.
+00:02:22.423 --> 00:02:24.773
+while your readers only
+ever see the page itself.
 
 43
-00:02:25.988 --> 00:02:28.939
-Use an address you already
-have, or take a free one.
+00:02:25.704 --> 00:02:28.635
+Plans and interactive pages
+stay up until you remove them,
 
 44
-00:02:29.770 --> 00:02:34.181
-Then connect Claude, ChatGPT
-or Gemini, once for each app.
+00:02:28.845 --> 00:02:30.765
+while uploaded files stop after seven
 
 45
-00:02:35.271 --> 00:02:37.322
-Easylink is free and open source.
+00:02:30.805 --> 00:02:33.996
+days unless you ask for
+longer; once a link stops,
 
 46
-00:02:38.952 --> 00:02:40.735
-So the next time your AI makes something
+00:02:34.106 --> 00:02:36.357
+the reader is told to
+ask Sam for a new one.
 
 47
-00:02:40.775 --> 00:02:43.269
-you want to show someone,
-ask it for a link.
+00:02:37.787 --> 00:02:41.358
+To set up your own, open the Code
+tab in Claude's desktop app,
 
 48
-00:02:43.600 --> 00:02:48.018
-If the plan changes, ask again, and the
-link you already sent is up to date.
+00:02:41.589 --> 00:02:45.880
+or Codex on your computer, and paste in
+the setup message from the Easylink page.
+
+49
+00:02:46.110 --> 00:02:47.841
+It guides you one step at a time,
+
+50
+00:02:48.011 --> 00:02:50.722
+and asks before it signs
+you in or changes anything.
+
+51
+00:02:51.432 --> 00:02:54.783
+You'll need a free Cloudflare account,
+because that's where your links live.
+
+52
+00:02:55.293 --> 00:02:58.064
+Normal personal use fits
+in Cloudflare's free plan,
+
+53
+00:02:58.274 --> 00:03:00.945
+though Cloudflare asks for
+a card for file storage
+
+54
+00:03:01.075 --> 00:03:03.746
+and only charges if you store
+more than ten gigabytes,
+
+55
+00:03:03.896 --> 00:03:06.066
+which holds thousands of plans and photos.
+
+56
+00:03:06.777 --> 00:03:10.628
+You can use a web address you already
+own, or take a free one from Cloudflare.
+
+57
+00:03:11.418 --> 00:03:13.719
+When setup finishes, it
+gives you a one-time
+
+58
+00:03:13.759 --> 00:03:15.689
+link to choose your dashboard password.
+
+59
+00:03:16.620 --> 00:03:20.431
+Once you sign in, connecting
+Claude, ChatGPT or Gemini
+
+60
+00:03:20.601 --> 00:03:23.412
+takes a single click on your
+own site, once per app.
+
+61
+00:03:24.262 --> 00:03:26.233
+Easylink is free and open source.
+
+62
+00:03:27.603 --> 00:03:31.334
+So the next time your AI makes something
+worth sending, ask it for a link.
+
+63
+00:03:31.624 --> 00:03:34.695
+If the plan changes later,
+ask your AI to update it,
+
+64
+00:03:34.845 --> 00:03:36.996
+and the link you already
+sent stays up to date.
 

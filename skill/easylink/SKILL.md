@@ -46,10 +46,11 @@ easylink update <link> --password     # add or replace a password; --no-password
 easylink update <link> --expires 30d  # also revives a link that expired under 30 days ago
 easylink stats <link>                 # views, visitors, downloads, countries, referrers
 easylink list
+easylink admin                        # print a one-time sign-in link for the browser dashboard
 easylink delete <link>                # permanent, so only when the user asks
 ```
 
-When the user wants a change to something already shared, update it rather than publishing a second link. Views leave out link-preview bots but include the user's own visits.
+When the user wants a change to something already shared, update it rather than publishing a second link. Views leave out link-preview bots and visits made while signed into the dashboard.
 
 ## Not connected on this computer
 

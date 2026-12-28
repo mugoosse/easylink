@@ -13,17 +13,29 @@ npx wrangler login
 npm run setup
 ```
 
-Setup creates the storage, puts the site online, and installs the `easylink` command and skill on this computer. If it stops, fix what it says and run it again: it goes on where it stopped. `npm run setup -- --help` lists the options, such as `--icon` for your own picture.
+Setup creates the storage, puts the site online, installs the `easylink` command and skill on this computer, and prints a one-time 15-minute link to set your admin password in the browser. If it stops, fix what it says and run it again: it goes on where it stopped. `npm run setup -- --help` lists the options, such as `--icon` for your own picture.
+
+## Dashboard & owner bar
+
+Open `https://<your address>/admin` to view every link you have shared, inspect 30-day analytics (views, daily unique visitors, downloads, referrers, countries, devices and browsers), and edit titles, expiry dates, passwords, or delete links.
+
+While signed in on that browser:
+
+- Opening any link you shared shows a collapsible **owner bar** at the top with quick analytics, a **View as visitor** preview, and inline edit/password/expiry/delete controls.
+- Your own visits are excluded from analytics.
+- Approving an AI app connection takes one click, with no token to paste.
+
+You can also open the dashboard from the terminal with `easylink admin` (which prints a single-use 10-minute sign-in link), or ask any connected AI to "open my dashboard".
 
 ## Connect your apps
 
-Add your site once per app, with the address `https://<your address>/mcp`. Menus move now and then; these steps worked in December 2026.
+Sign into `https://<your address>/admin/connect` first so app approval takes one click. Add your site once per app, with the address `https://<your address>/mcp`. Menus move now and then; these steps worked in December 2026.
 
 - **Claude:** in the connector settings, add a custom connector. Leave the sign-in choices as they are. It then works on the web, desktop and phone, and in Claude Code with the same account.
 - **ChatGPT:** open [Plugins](https://chatgpt.com/plugins), click **Add**, then **Add custom MCP server**, and create it as a plugin. In a chat, type `@` to choose it. It works on the Pro plan; other plans can differ.
 - **Gemini:** open [Customise, then Connectors](https://gemini.google.com/customize/connectors) and add a custom one. Google's help says this is for the US only, but it has worked in Belgium.
 
-A page on your own site then asks for your access token. On the computer where you ran setup, `easylink token` copies it. If the command is not found, run `python3 skill/easylink/bin/easylink token` in the Easylink folder (on Windows: `py -3 skill/easylink/bin/easylink token`). A connection lasts until 90 days without use.
+If you are not signed in on that browser when approving an app, the page accepts your admin password or your access token (`easylink token` copies it). A connection lasts until 90 days without use.
 
 **Another computer** with Claude Code or Codex: clone this repo there, run `npm run install-skill`, then the `login` command it shows, and paste the token.
 
@@ -44,13 +56,15 @@ easylink publish offer.md --password --expires 30d
 easylink update <link> plan.md
 easylink stats <link>
 easylink list
+easylink admin
 easylink delete <link>
 ```
 
 ## Keep it running
 
-- **Update:** `git pull && npm install && npm run setup`. Your links, token and settings stay.
-- **Lost the token, or shared it by accident:** `npm run setup -- --new-token`. This disconnects every app and computer.
+- **Update:** `git pull && npm install && npm run setup`. Your links, token, admin password and settings stay.
+- **Forgot your admin password:** `npm run setup -- --reset-password` (or `easylink admin --reset-password`) prints a one-time 15-minute reset link.
+- **Lost the token, or shared it by accident:** `npm run setup -- --new-token`. This disconnects every app, computer and browser session, invalidates the old admin password, and prints a fresh one-time setup link.
 - **Change your name, website or picture:** run setup again with `--name`, `--website` or `--icon`.
 - **Change your address:** `npm run setup -- --domain <new address>`. Links to the old address keep working.
 - **Colors:** the top of `public/_/share.css`.

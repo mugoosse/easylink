@@ -35,7 +35,8 @@ const HELP = `npm run setup -- [options]
   --worker <name>       the name in Cloudflare (default: easylink)
   --adopt               continue with an Easylink that is already in this account, when its wrangler.jsonc is not here
   --replace-dns         let --domain take over from DNS records that already exist for it
-  --new-token           replace the access token. Every connected app and computer has to connect again.
+  --new-token           replace the access token. Every connected app, computer and browser session has to sign in again.
+  --reset-password      print a one-time 15-minute link to set a new admin password
   --no-skill            do not install the easylink command and skill on this computer`;
 
 class SetupError extends Error {}
@@ -272,7 +273,7 @@ async function main() {
   const { values: options } = parseArgs({
     options: {
       ...Object.fromEntries(["domain", "name", "first-name", "website", "icon", "account", "worker"].map((name) => [name, { type: "string" }])),
-      ...Object.fromEntries(["adopt", "replace-dns", "new-token", "no-skill", "help"].map((name) => [name, { type: "boolean", default: false }])),
+      ...Object.fromEntries(["adopt", "replace-dns", "new-token", "reset-password", "no-skill", "help"].map((name) => [name, { type: "boolean", default: false }])),
     },
   });
   if (options.help) return console.log(HELP);
@@ -390,16 +391,50 @@ async function main() {
   }
   rmSync(pendingFile(config), { force: true });
 
+  let setupLink;
+  let linkFailed = false;
+  const forceSetupLink = options["reset-password"] || options["new-token"];
+  if (token) {
+    const linkResponse = await fetch(`${url}/api/admin/link`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ purpose: "setup", only_if_unset: !forceSetupLink }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    const linkBody = linkResponse?.ok ? await linkResponse.json().catch(() => null) : null;
+    const parsedLink = typeof linkBody?.url === "string" ? URL.parse(linkBody.url) : null;
+    const validLink =
+      linkBody?.setup === true &&
+      parsedLink &&
+      parsedLink.origin === new URL(url).origin &&
+      parsedLink.pathname.startsWith("/admin/enter/") &&
+      parsedLink.pathname.length > "/admin/enter/".length;
+    if (validLink) {
+      setupLink = parsedLink.href;
+    } else if (linkBody?.setup !== false) {
+      linkFailed = true;
+    }
+  } else if (options["reset-password"]) {
+    fail("This computer does not have the current access token, so it cannot create a password reset link. Run `easylink login` first or `npm run setup -- --new-token`.");
+  }
+
+  if (options["reset-password"] && !setupLink) {
+    fail("Could not create a password reset link right now. Check that your site is reachable and run `npm run setup -- --reset-password` again.");
+  }
+
+  const nextSteps = setupLink
+    ? `Open this one-time link within 15 minutes to set your admin password and connect Claude, ChatGPT or Gemini:\n  ${setupLink}\n\nOnce signed in, connecting an app takes one click, with no token to paste.`
+    : linkFailed
+      ? `Dashboard: ${url}/admin\nCould not fetch a first-time setup link automatically. Run \`npm run setup -- --reset-password\` (or \`${easylink} admin --reset-password\`) to print one.`
+      : `Dashboard: ${url}/admin\nConnect Claude, ChatGPT or Gemini from ${url}/admin/connect (one click while signed in).`;
+
   console.log(`
 Done: ${url}
 
 ${token ? `This computer is connected: ask your AI agent to share something, or run \`${easylink} publish <file>\`.` : `This computer does not have the current access token. Run \`${easylink} login ${new URL(url).host}\` and paste it, or replace it with \`npm run setup -- --new-token\`.`}
 
-To connect Claude or ChatGPT on the web, desktop or phone:
-  1. Add a custom connector with the address ${url}/mcp
-  2. Run \`${easylink} token\` to copy your access token, and paste it on the page that opens.
-
-The token is your password for this site. Keep a copy in your password manager.`);
+${nextSteps}`);
 }
 
 const newToken = () => `easylink_${randomBytes(32).toString("base64url")}`;

@@ -85,14 +85,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect)
 
 
-def api(method, path, body=None, content_type="application/json", length=None, site=None):
+def api(method, path, body=None, content_type="application/json", length=None, site=None, prefix="/api/shares"):
     origin, token = site or settings()
     if isinstance(body, dict):
         body = json.dumps(body).encode()
     headers = {"Authorization": f"Bearer {token}", "User-Agent": "easylink/1"}
     if body is not None:
         headers.update({"Content-Type": content_type, "Content-Length": str(len(body) if length is None else length)})
-    request = urllib.request.Request(f"{origin}/api/shares{path}", data=body, method=method, headers=headers)
+    request = urllib.request.Request(f"{origin}{prefix}{path}", data=body, method=method, headers=headers)
     try:
         with OPENER.open(request, timeout=600) as response:
             return json.load(response)
@@ -539,6 +539,14 @@ def cmd_login(args):
     print(f"Connected to {url}.")
 
 
+def cmd_admin(args):
+    purpose = "setup" if args.reset_password else "login"
+    data = api("POST", "/link", {"purpose": purpose}, prefix="/api/admin")
+    minutes = 15 if purpose == "setup" else 10
+    label = "reset your admin password" if purpose == "setup" else "sign into your dashboard"
+    print(f"Open this one-time link within {minutes} minutes to {label}:\n  {data['url']}")
+
+
 def cmd_token(args):
     """Copies the token instead of printing it, so it does not end up in a chat or a terminal log."""
     token = settings()[1]
@@ -585,6 +593,7 @@ def main():
             command.add_argument("share", help="link or ID")
         command.add_argument("--json", action="store_true")
     add("delete", cmd_delete, "take a link down for good").add_argument("share", help="link or ID")
+    add("admin", cmd_admin, "print a one-time link to open your dashboard").add_argument("--reset-password", action="store_true", help="set or reset the admin password")
     add("login", cmd_login, "connect this computer to a site; asks for the token, or reads it from stdin").add_argument("url", help="like links.example.com")
     add("token", cmd_token, "copy the access token, to connect an app").add_argument("--print", action="store_true", help="show it instead")
     for stream in (sys.stdout, sys.stderr):

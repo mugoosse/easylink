@@ -6,7 +6,7 @@ const icon = (paths: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const DOWNLOAD = icon('<path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/>');
 
-const date = (ms: number) =>
+export const date = (ms: number) =>
   new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function formatSize(bytes: number): string {
@@ -17,9 +17,9 @@ export function formatSize(bytes: number): string {
 }
 
 /** A new address on every deploy, so a cached style or script never meets a newer page. */
-const asset = (env: Env, name: string) => `/_/${name}?v=${env.VERSION.id.slice(0, 8)}`;
+export const asset = (env: Env, name: string) => `/_/${name}?v=${env.VERSION.id.slice(0, 8)}`;
 
-function layout(env: Env, options: { title: string; body: string; bodyClass: string; meta?: string; fonts?: string[] }): string {
+export function layout(env: Env, options: { title: string; body: string; bodyClass: string; meta?: string; fonts?: string[] }): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -63,14 +63,23 @@ const owner = (env: Env, name: string) =>
 
 const expiry = (share: Share) => (share.expires_at ? `<span>Expires ${date(share.expires_at)}</span>` : "");
 
-export function docPage(env: Env, origin: string, share: Share, html: string): string {
+export const adminHead = (env: Env) =>
+  `<link rel="stylesheet" href="${asset(env, "admin.css")}">\n<script src="${asset(env, "admin.js")}" defer></script>`;
+
+export function docPage(env: Env, origin: string, share: Share, html: string, ownerBar = ""): string {
   return layout(env, {
     title: share.title,
-    bodyClass: "reading",
+    bodyClass: ownerBar ? "reading has-owner" : "reading",
     // Fonts that arrive late are not swapped in (see share.css), so ask early for the ones this text uses.
     fonts: [/<(em|blockquote)\b/.test(html) && "newsreader-italic", /<code\b/.test(html) && "jetbrains-mono"].filter((font) => font !== false),
-    meta: `${preview(env, origin, share, share.description || `Shared by ${env.OWNER_NAME}`)}\n<script src="${asset(env, "share.js")}" defer></script>`,
-    body: `<main>
+    meta: [
+      preview(env, origin, share, share.description || `Shared by ${env.OWNER_NAME}`),
+      `<script src="${asset(env, "share.js")}" defer></script>`,
+      ownerBar ? adminHead(env) : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    body: `${ownerBar}<main>
 <div class="byline"><img src="${escapeHtml(env.ICON)}" alt="" width="28" height="28">${owner(env, env.OWNER_NAME)}<time>${date(share.updated_at)}</time></div>
 <article>${html}</article>
 <footer>${expiry(share)}<a href="?dl">Download as Markdown</a></footer>
@@ -84,7 +93,7 @@ const PREVIEWS: Record<string, (label: string, size: string) => string> = {
   audio: (label) => `<audio class="media" src="?raw" aria-label="${label}" controls preload="metadata"></audio>`,
 };
 
-export function filePage(env: Env, origin: string, share: Share): string {
+export function filePage(env: Env, origin: string, share: Share, ownerBar = ""): string {
   const name = escapeHtml(share.filename);
   const extension = /\.([a-z0-9]{1,8})$/i.exec(share.filename)?.[1]?.toUpperCase();
   const facts = [formatSize(share.size), extension, share.expires_at && `expires ${date(share.expires_at)}`].filter(Boolean).join(", ");
@@ -92,17 +101,34 @@ export function filePage(env: Env, origin: string, share: Share): string {
   const size = width ? ` style="--w:${width};--h:${height}"` : "";
   const media = PREVIEWS[share.content_type.split("/")[0] ?? ""]?.(name, size) ?? "";
   const open = share.content_type === "application/pdf" ? '<a class="button quiet" href="?raw">Open</a>' : "";
+  const baseClass = media ? "centered wide" : "centered";
   return layout(env, {
     title: share.title,
-    bodyClass: media ? "centered wide" : "centered",
-    meta: `${preview(env, origin, share, share.description || facts)}\n<script src="${asset(env, "share.js")}" defer></script>`,
-    body: `<main>
+    bodyClass: ownerBar ? `has-owner ${baseClass}` : baseClass,
+    meta: [
+      preview(env, origin, share, share.description || facts),
+      `<script src="${asset(env, "share.js")}" defer></script>`,
+      ownerBar ? adminHead(env) : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    body: `${ownerBar}<main>
 ${media}
 <h1>${escapeHtml(share.title)}</h1>
 <p>${share.description ? `${escapeHtml(share.description)}<br>` : ""}<span class="facts">${share.title === share.filename ? "" : `${name}, `}${facts}</span></p>
 <div class="actions"><a class="button" href="?dl">${DOWNLOAD}Download</a>${open}<button class="button quiet" type="button" data-copy="?dl" hidden>Copy direct link</button></div>
 <div class="byline"><img src="${escapeHtml(env.ICON)}" alt="" width="28" height="28"><span>Shared by ${owner(env, env.OWNER_NAME)}</span></div>
 </main>`,
+  });
+}
+
+/** Wraps a shared HTML page in a sandboxed iframe when the owner views it, keeping the owner bar isolated from untrusted scripts. */
+export function ownerHtmlPage(env: Env, share: Share, ownerBar: string, frameSrc: string): string {
+  return layout(env, {
+    title: share.title,
+    bodyClass: "owner-page-shell",
+    meta: adminHead(env),
+    body: `${ownerBar}<iframe class="owner-page-frame" data-owner-frame src="${escapeHtml(frameSrc)}" title="${escapeHtml(share.title)}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-top-navigation-by-user-activation"></iframe>`,
   });
 }
 
@@ -154,7 +180,13 @@ export function homePage(env: Env): string {
 }
 
 /** Asks the owner whether an AI app may publish here. The app chose its own name, so the page also shows where access goes. */
-export function connectPage(env: Env, host: string, app: ConsentDescription, handle: string, wrong: boolean): string {
+export function connectPage(
+  env: Env,
+  host: string,
+  app: ConsentDescription,
+  handle: string,
+  options: { signedIn?: boolean; hasPassword?: boolean; returnPath?: string; error?: "wrong" | "locked" } = {},
+): string {
   const name = escapeHtml(app.clientName);
   const facts = [
     app.clientDomain ? `The app belongs to <strong>${escapeHtml(app.clientDomain)}</strong>.` : "",
@@ -162,19 +194,32 @@ export function connectPage(env: Env, host: string, app: ConsentDescription, han
       ? "Access goes to <strong>an app on this computer</strong>. Continue only if you just started this yourself."
       : `Access goes to <strong>${escapeHtml(app.redirectHost)}</strong>. Continue only if you just started this yourself.`,
   ];
+  const errorText =
+    options.error === "locked"
+      ? "Too many wrong passwords. Try again in 15 minutes, or use your access token."
+      : options.error === "wrong"
+        ? options.hasPassword
+          ? "That password or token is not right. Check it and try again."
+          : "That token is not right. Copy it again and paste it here."
+        : "";
+  const loginHref = options.returnPath ? `/admin/login?next=${encodeURIComponent(options.returnPath)}` : "/admin";
+  const authFields = options.signedIn
+    ? '<p class="hint">You are signed in as the owner on this browser.</p>'
+    : `<label for="token">${options.hasPassword ? "Admin password or access token" : "Access token"}</label>
+<input id="token" name="token" type="password" autocomplete="current-password" autofocus aria-describedby="${errorText ? "error" : "hint"}"${errorText ? ' aria-invalid="true"' : ""}>
+${errorText ? `<p class="error" id="error" role="alert">${errorText}</p>` : ""}
+<p class="hint" id="hint">${options.hasPassword ? `Use your admin password, or <a href="${escapeHtml(loginHref)}">sign in first</a> to approve with one click.` : "Setup gave you this token. On the computer where you set this up, <code>easylink token</code> copies it."}</p>`;
   return layout(env, {
     title: `Connect ${app.clientName}`,
     bodyClass: "centered",
+    meta: options.signedIn ? `<script src="${asset(env, "admin.js")}" defer></script>` : undefined,
     body: `<main>
 <h1>Connect ${name} to ${escapeHtml(host)}?</h1>
-<p>It will be able to publish, read, change and delete everything you share here. ${facts.filter(Boolean).join(" ")}</p>
+<p>It will be able to publish, read, change and delete everything you share here, and sign in to your dashboard. ${facts.filter(Boolean).join(" ")}</p>
 <form method="post">
 <input type="hidden" name="handle" value="${escapeHtml(handle)}">
-<label for="token">Access token</label>
-<input id="token" name="token" type="password" autocomplete="current-password" autofocus aria-describedby="${wrong ? "error" : "hint"}"${wrong ? ' aria-invalid="true"' : ""}>
-${wrong ? '<p class="error" id="error" role="alert">That token is not right. Copy it again and paste it here.</p>' : ""}
-<p class="hint" id="hint">Setup gave you this token. On the computer where you set this up, <code>easylink token</code> copies it.</p>
-<div class="actions"><button class="button" name="decision" value="connect">Connect</button><button class="button quiet" name="decision" value="cancel">Cancel</button></div>
+${authFields}
+<div class="actions"><button class="button" name="decision" value="connect"${options.signedIn ? " disabled data-delay-enable" : ""}>Connect</button><button class="button quiet" name="decision" value="cancel">Cancel</button></div>
 </form>
 </main>`,
   });

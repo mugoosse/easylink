@@ -8,6 +8,7 @@ https://github.com/user-attachments/assets/6f009d97-dd49-4e96-90d2-c0f537c7d151
 
 - **They just open it.** No account, no app. Documents, interactive pages, pictures, videos and files.
 - **It stays yours after you send it.** Change it, add a password, see if it was opened, or take it down. The link stays the same.
+- **Your own private dashboard.** Sign in at `/admin` to see every link and its 30-day analytics in one place, manage passwords and expiry right from the top bar of any link you open, and approve Claude, ChatGPT or Gemini in one click.
 - **Free and open source.** It runs in your own Cloudflare account, and normal personal use fits in the free tier.
 
 ## Get your own
