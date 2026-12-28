@@ -65,7 +65,7 @@ easylink delete <link>
 - **Update:** `git pull && npm install && npm run setup`. Your links, token, admin password and settings stay.
 - **Forgot your admin password:** `npm run setup -- --reset-password` (or `easylink admin --reset-password`) prints a one-time 15-minute reset link.
 - **Lost the token, or shared it by accident:** `npm run setup -- --new-token`. This disconnects every app, computer and browser session, invalidates the old admin password, and prints a fresh one-time setup link.
-- **Change your name, website or picture:** run setup again with `--name`, `--website` or `--icon`.
+- **Change your name or website:** edit them directly in `/admin/settings` (or run `npm run setup -- --icon <file.png>` to update your picture).
 - **Change your address:** `npm run setup -- --domain <new address>`. Links to the old address keep working.
 - **Colors:** the top of `public/_/share.css`.
 - **Your settings** are in `wrangler.jsonc`, which git ignores. Keep a copy: updates need it. Without it, `npm run setup -- --adopt` finds your site again by its name.

@@ -1,6 +1,6 @@
 /** Lets AI apps (Claude, ChatGPT and others) connect over OAuth, then use the MCP tools. Signed-in owners approve in one click. */
 import { AuthorizationError, CimdFetchError, OAuthError, type OAuthHelpers, OAuthProvider } from "@cloudflare/workers-oauth-provider";
-import { getAdmin, getAdminSession, verifyAdminPassword } from "./admin-auth";
+import { getAdmin, getAdminSession, verifyAdminPassword, withSiteSettings } from "./admin-auth";
 import { isSameOriginPost, secretsEqual, tokenMark } from "./crypto";
 import { handleMcp } from "./mcp";
 import { connectErrorPage, connectPage } from "./pages";
@@ -132,7 +132,8 @@ async function decide(request: Request, env: ConnectEnv, url: URL): Promise<Resp
   return redirect(redirectTo, headers);
 }
 
-async function authorize(request: Request, env: ConnectEnv, url: URL): Promise<Response> {
+async function authorize(request: Request, rawEnv: ConnectEnv, url: URL): Promise<Response> {
+  const env = await withSiteSettings(rawEnv);
   if (url.pathname !== "/authorize") return html(connectErrorPage(env, "This address does not exist."), 404);
   try {
     if (request.method === "GET") return await ask(request, env, url);

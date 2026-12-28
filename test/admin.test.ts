@@ -35,7 +35,11 @@ async function setupOwner(password = ADMIN_PW): Promise<string> {
 }
 
 beforeEach(async () => {
-  await env.DB.batch([env.DB.prepare("DELETE FROM admin"), env.DB.prepare("DELETE FROM admin_links")]);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM admin"),
+    env.DB.prepare("DELETE FROM admin_links"),
+    env.DB.prepare("DELETE FROM site_settings"),
+  ]);
 });
 
 describe("admin onboarding and auth", () => {
@@ -461,6 +465,52 @@ describe("dashboard, CRUD, one-click OAuth, and inline owner bar", () => {
     expect(expiredOwner.headers.get("location")).toBe(`/admin/links/${htmlPage.id}`);
     expect((await call(htmlPage.url)).status).toBe(404);
     expect((await call(`${htmlPage.url}?as=visitor`, { headers: { cookie } })).status).toBe(404);
+  });
+
+  it("updates display name, first name, and website from /admin/settings and applies across public pages", async () => {
+    const cookie = await setupOwner();
+    const doc = await publish("# Hello", { title: "Profile Check" });
+    const settingsPage = await call("/admin/settings", { headers: { cookie } });
+    const csrf = await csrfOf(settingsPage);
+
+    // Rejects javascript: URLs and empty display names.
+    const badUrl = await call("/admin/settings", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: csrf, action: "profile", owner_name: "Ada Lovelace", owner_first_name: "", owner_url: "javascript:alert(1)" }),
+    });
+    expect(badUrl.status).toBe(400);
+    const emptyName = await call("/admin/settings", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: csrf, action: "profile", owner_name: "   ", owner_first_name: "", owner_url: "" }),
+    });
+    expect(emptyName.status).toBe(400);
+
+    // Saves valid profile (normalizing bare hostnames to https://) and reflects on /, shared docs, and 404 page.
+    const saved = await call("/admin/settings", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: csrf, action: "profile", owner_name: "Ada Lovelace", owner_first_name: "", owner_url: "ada.example" }),
+    });
+    expect([saved.status, saved.headers.get("location")]).toEqual([303, "/admin/settings?saved=profile"]);
+
+    const homeHtml = await (await call("/")).text();
+    expect(homeHtml).toContain('<a class="owner" href="https://ada.example/">Ada Lovelace</a>');
+    const docHtml = await (await call(doc.url)).text();
+    expect(docHtml).toContain('<a class="owner" href="https://ada.example/">Ada Lovelace</a>');
+    const goneHtml = await (await call("/zzzzzzzzzz")).text();
+    expect(goneHtml).toContain("Ask <a class=\"owner\" href=\"https://ada.example/\">Ada</a>");
+
+    // Clearing website removes the link.
+    const cleared = await call("/admin/settings", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: csrf, action: "profile", owner_name: "Ada Lovelace", owner_first_name: "Lovelace", owner_url: "" }),
+    });
+    expect(cleared.status).toBe(303);
+    expect(await (await call("/")).text()).toContain('<span class="owner">Ada Lovelace</span>');
+    expect(await (await call("/zzzzzzzzzz")).text()).toContain('Ask <span class="owner">Lovelace</span>');
   });
 
   it("shows all shares beyond 200 in the dashboard list and totals", async () => {

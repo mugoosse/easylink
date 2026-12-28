@@ -188,6 +188,53 @@ export async function verifyAdminCsrf(request: Request, url: URL, session: Admin
   return typeof token === "string" && secretsEqual(token, session.csrf);
 }
 
+export interface SiteSettingsRow {
+  owner_name: string | null;
+  owner_first_name: string | null;
+  owner_url: string | null;
+}
+
+/** Merges any profile overrides saved in /admin/settings on top of Worker env vars. */
+export async function withSiteSettings<T extends Env>(env: T): Promise<T> {
+  const row = await env.DB.prepare("SELECT owner_name, owner_first_name, owner_url FROM site_settings WHERE id = 1").first<SiteSettingsRow>();
+  if (!row) return env;
+  return {
+    ...env,
+    OWNER_NAME: row.owner_name ?? env.OWNER_NAME,
+    OWNER_FIRST_NAME: row.owner_first_name ?? env.OWNER_FIRST_NAME,
+    OWNER_URL: row.owner_url ?? env.OWNER_URL,
+  };
+}
+
+export async function saveSiteProfile(
+  env: Env,
+  input: { ownerName: string; ownerFirstName: string; ownerUrl: string },
+): Promise<{ ownerName: string; ownerFirstName: string; ownerUrl: string }> {
+  const ownerName = input.ownerName.trim().slice(0, 100);
+  if (!ownerName) throw new BadRequest("Display name is required.");
+  const ownerFirstName = (input.ownerFirstName.trim() || ownerName.split(/\s+/)[0] || ownerName).slice(0, 60);
+  let ownerUrl = input.ownerUrl.trim().slice(0, 300);
+  if (ownerUrl) {
+    const parsed = URL.parse(ownerUrl.includes("://") ? ownerUrl : `https://${ownerUrl}`);
+    if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+      throw new BadRequest("Website must be a valid http or https address.");
+    }
+    ownerUrl = parsed.href;
+  }
+  await env.DB.prepare(
+    `INSERT INTO site_settings (id, owner_name, owner_first_name, owner_url, updated_at)
+     VALUES (1, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       owner_name = excluded.owner_name,
+       owner_first_name = excluded.owner_first_name,
+       owner_url = excluded.owner_url,
+       updated_at = excluded.updated_at`,
+  )
+    .bind(ownerName, ownerFirstName, ownerUrl, Date.now())
+    .run();
+  return { ownerName, ownerFirstName, ownerUrl };
+}
+
 /** Ensures redirects stay strictly on this origin, rejecting control characters and protocol-relative tricks. */
 export function safeReturnPath(value: string | null | undefined, origin: string, fallback = "/admin"): string {
   if (!value || /[\u0000-\u001f\u007f]/.test(value)) return fallback;

@@ -1,4 +1,4 @@
-import { getAdminSession } from "./admin-auth";
+import { getAdminSession, withSiteSettings } from "./admin-auth";
 import { ownerBarHtml } from "./admin-pages";
 import { type EventKind, record, stats } from "./analytics";
 import { hashPassword, hasUnlockCookie, secretsEqual, unlockCookie } from "./crypto";
@@ -122,6 +122,7 @@ export async function handlePublic(request: Request, env: Env, ctx: ExecutionCon
   }
   // Lets setup see that a domain has reached this site, before it trusts the domain with the token.
   if (url.pathname === "/.well-known/easylink") return Response.json({ site: env.SITE_ID }, { headers: baseHeaders });
+  env = await withSiteSettings(env);
   if (url.pathname === "/" && request.method !== "POST") return html(homePage(env));
   // The slug after the ID is decoration: /abc and /abc-any-title are the same link.
   const match = new RegExp(`^/(${ID_PATTERN})(?:-[a-z0-9-]*|/a/(${ATTACHMENT_NAME}))?$`).exec(url.pathname);

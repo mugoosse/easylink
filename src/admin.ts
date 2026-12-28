@@ -7,9 +7,11 @@ import {
   peekAdminLink,
   safeReturnPath,
   saveAdminPassword,
+  saveSiteProfile,
   validateAdminPassword,
   verifyAdminCsrf,
   verifyAdminPassword,
+  withSiteSettings,
 } from "./admin-auth";
 import {
   adminConnectPage,
@@ -296,7 +298,13 @@ async function handleSettings(request: Request, env: Env, url: URL): Promise<Res
   if (!session) return redirect("/admin/login?next=/admin/settings");
 
   if (request.method === "GET") {
-    const notice = url.searchParams.get("saved") ? "Password updated. Other browsers have been signed out." : undefined;
+    const saved = url.searchParams.get("saved");
+    const notice =
+      saved === "profile"
+        ? "Site profile updated."
+        : saved
+          ? "Password updated. Other browsers have been signed out."
+          : undefined;
     return adminHtml(adminSettingsPage(env, url.origin, session, { notice }));
   }
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { ...baseHeaders, allow: "GET, POST" } });
@@ -304,7 +312,22 @@ async function handleSettings(request: Request, env: Env, url: URL): Promise<Res
   const form = await readForm(request);
   if (!(await verifyAdminCsrf(request, url, session, form))) return new Response("Forbidden", { status: 403, headers: baseHeaders });
 
-  if (field(form, "action") !== "password") {
+  const action = field(form, "action");
+  if (action === "profile") {
+    try {
+      await saveSiteProfile(env, {
+        ownerName: field(form, "owner_name"),
+        ownerFirstName: field(form, "owner_first_name"),
+        ownerUrl: field(form, "owner_url"),
+      });
+      return redirect("/admin/settings?saved=profile");
+    } catch (error) {
+      if (error instanceof BadRequest) return adminHtml(adminSettingsPage(env, url.origin, session, { error: error.message }), 400);
+      throw error;
+    }
+  }
+
+  if (action !== "password") {
     return adminHtml(adminSettingsPage(env, url.origin, session, { error: "Unknown action." }), 400);
   }
   let expectedHash: string | null = null;
@@ -339,7 +362,8 @@ async function handleSettings(request: Request, env: Env, url: URL): Promise<Res
   }
 }
 
-export async function handleAdmin(request: Request, env: Env, url: URL): Promise<Response> {
+export async function handleAdmin(request: Request, rawEnv: Env, url: URL): Promise<Response> {
+  const env = await withSiteSettings(rawEnv);
   const path = url.pathname;
   if (path === "/admin/login") return handleLogin(request, env, url);
   if (path === "/admin/setup") return handleSetupPassword(request, env, url);

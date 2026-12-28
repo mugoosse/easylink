@@ -552,13 +552,22 @@ export function adminSettingsPage(
   </div>
 
   <div class="panel">
-    <h2>Site &amp; connections</h2>
-    <ul class="kv-list" style="margin-bottom:14px">
-      <li><span>Site address</span><span class="count">${escapeHtml(host)}</span></li>
-      <li><span>Display name</span><span class="count">${escapeHtml(env.OWNER_NAME)}</span></li>
-      <li><span>Website</span><span class="count">${env.OWNER_URL ? escapeHtml(env.OWNER_URL) : "Not set"}</span></li>
-    </ul>
-    <p class="admin-sub" style="margin:0 0 8px">To update your name, website, or picture, run <code>npm run setup</code> on your computer.</p>
+    <h2>Site profile</h2>
+    <p class="admin-sub" style="margin:0 0 14px">Shown on your home page, link previews, and shared links.</p>
+    <form method="post" action="/admin/settings">
+      ${csrf}
+      <input type="hidden" name="action" value="profile">
+      <label for="owner_name">Display name</label>
+      <input id="owner_name" name="owner_name" type="text" value="${escapeHtml(env.OWNER_NAME)}" maxlength="100" required>
+      <label for="owner_first_name">First name</label>
+      <input id="owner_first_name" name="owner_first_name" type="text" value="${escapeHtml(env.OWNER_FIRST_NAME)}" maxlength="60" placeholder="${escapeHtml(env.OWNER_NAME.split(/\s+/)[0] ?? "")}">
+      <label for="owner_url">Website (optional)</label>
+      <input id="owner_url" name="owner_url" type="text" inputmode="url" value="${escapeHtml(env.OWNER_URL)}" maxlength="300" placeholder="https://example.com">
+      <div><button class="btn-sm primary" type="submit">Save profile</button></div>
+    </form>
+    <hr style="border:0;border-top:1px solid var(--hairline);margin:18px 0 14px">
+    <p class="admin-sub" style="margin:0 0 6px">Site address: <strong>${escapeHtml(host)}</strong></p>
+    <p class="admin-sub" style="margin:0 0 6px">To change your picture, run <code>npm run setup -- --icon &lt;file.png&gt;</code> on your computer.</p>
     <p class="admin-sub" style="margin:0">To disconnect every AI app, CLI, and browser session at once, run <code>npm run setup -- --new-token</code>.</p>
   </div>
 </div>`,
