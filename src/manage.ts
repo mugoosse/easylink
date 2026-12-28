@@ -7,6 +7,39 @@ const MIN_PASSWORD = 6;
 const HOUR = 60 * 60 * 1000;
 export const MIME_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 
+export const DEFAULT_EXPIRY_FALLBACK = "7d";
+export const DEFAULT_EXPIRY_OPTIONS = [
+  { value: "24h", label: "24 hours" },
+  { value: "7d", label: "7 days (default)" },
+  { value: "30d", label: "30 days" },
+  { value: "90d", label: "90 days" },
+  { value: "never", label: "Never expire" },
+] as const;
+const VALID_DEFAULT_EXPIRIES = new Set<string>(DEFAULT_EXPIRY_OPTIONS.map((option) => option.value));
+
+export async function getDefaultExpiry(env: Env): Promise<string> {
+  const row = await env.DB.prepare("SELECT default_expiry FROM site_settings WHERE id = 1").first<{ default_expiry: string | null }>();
+  const value = row?.default_expiry;
+  return value && VALID_DEFAULT_EXPIRIES.has(value) ? value : DEFAULT_EXPIRY_FALLBACK;
+}
+
+export async function saveDefaultExpiry(env: Env, value: string): Promise<string> {
+  const clean = value.trim();
+  if (!VALID_DEFAULT_EXPIRIES.has(clean)) {
+    throw new BadRequest("Default expiry must be 24h, 7d, 30d, 90d, or never.");
+  }
+  await env.DB.prepare(
+    `INSERT INTO site_settings (id, default_expiry, updated_at)
+     VALUES (1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       default_expiry = excluded.default_expiry,
+       updated_at = excluded.updated_at`,
+  )
+    .bind(clean, Date.now())
+    .run();
+  return clean;
+}
+
 /** 12h, 7d, 4w, a date (lasts through that day, UTC) or never, as epoch milliseconds. */
 export function parseExpiry(value: string, now = Date.now()): number | null {
   if (value === "never") return null;
@@ -115,6 +148,7 @@ export async function createShare(env: Env, origin: string, body: Record<string,
   if (kind !== "doc" && kind !== "page" && kind !== "file") throw new BadRequest("kind must be doc, page or file");
   if (!fields.title || !fields.filename || !fields.content_type) throw new BadRequest("title, filename and content_type are required");
   const now = Date.now();
+  const expiresAt = "expires_at" in fields ? (fields.expires_at ?? null) : parseExpiry(await getDefaultExpiry(env), now);
   const share = await env.DB.prepare(
     `INSERT INTO shares (id, slug, kind, title, description, filename, content_type, password_hash, password_salt, created_at, updated_at, expires_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
@@ -131,7 +165,7 @@ export async function createShare(env: Env, origin: string, body: Record<string,
       fields.password_salt ?? null,
       now,
       now,
-      fields.expires_at ?? null,
+      expiresAt,
     )
     .first<Share>();
   return { ...present(origin, share!), password };

@@ -27,6 +27,7 @@ export interface Created {
   id: string;
   url: string;
   password?: string;
+  expires_at: number | null;
 }
 
 const put = (path: string, content: string, type = "application/octet-stream") =>

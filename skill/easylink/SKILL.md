@@ -30,7 +30,7 @@ The same site can also be connected as an app, with tools like `publish_link`. W
 Options:
 
 - `--password` generates one; `--set-password "..."` uses the one the user chose (6 characters or more). Use it when the user asks. When content looks confidential and they did not, suggest it. The password is shown once and cannot be looked up later.
-- `--expires 12h|7d|4w|2027-01-31|never`. Documents and pages default to never, plain files to 7 days. Say so when a default expiry applies.
+- `--expires 12h|7d|4w|2027-01-31|never`. New links use the site's default expiry (7 days unless changed in Settings). Say so when a default expiry applies.
 - `--title`, `--description` set the page title and link preview.
 - `--kind file` shares a `.md` or `.html` as a download instead of rendering it.
 

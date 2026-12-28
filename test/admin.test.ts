@@ -566,6 +566,47 @@ describe("dashboard, CRUD, one-click OAuth, and inline owner bar", () => {
     expect(cleared.status).toBe(303);
     expect(await (await call("/")).text()).toContain('<span class="owner">Ada Lovelace</span>');
     expect(await (await call("/zzzzzzzzzz")).text()).toContain('Ask <span class="owner">Lovelace</span>');
+
+    // New links default to 7 days unless an explicit expiry (or null) is provided, and /admin/settings configures the default.
+    const dayMs = 24 * 60 * 60 * 1000;
+    const defaultDoc = await publish("# Default Expiry", { title: "Default 7d" });
+    expect(defaultDoc.expires_at).not.toBeNull();
+    expect(defaultDoc.expires_at! - Date.now()).toBeGreaterThan(6.5 * dayMs);
+    expect(defaultDoc.expires_at! - Date.now()).toBeLessThan(7.5 * dayMs);
+
+    const permanentDoc = await publish("# Permanent", { title: "Explicit Never", expires_at: null });
+    expect(permanentDoc.expires_at).toBeNull();
+
+    const badDefault = await call("/admin/settings", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: csrf, action: "defaults", default_expiry: "999y" }),
+    });
+    expect(badDefault.status).toBe(400);
+
+    const save30d = await call("/admin/settings", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: csrf, action: "defaults", default_expiry: "30d" }),
+    });
+    expect([save30d.status, save30d.headers.get("location")]).toEqual([303, "/admin/settings?saved=defaults"]);
+    const doc30d = await publish("# Month", { title: "Default 30d" });
+    expect(doc30d.expires_at! - Date.now()).toBeGreaterThan(29.5 * dayMs);
+    expect(doc30d.expires_at! - Date.now()).toBeLessThan(30.5 * dayMs);
+
+    const saveNever = await call("/admin/settings", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+      body: new URLSearchParams({ _csrf: csrf, action: "defaults", default_expiry: "never" }),
+    });
+    expect(saveNever.status).toBe(303);
+    const docNever = await publish("# Forever", { title: "Default Never" });
+    expect(docNever.expires_at).toBeNull();
+    // Saving defaults leaves the saved display name intact and keeps Sign out inside the account menu.
+    const settingsHtml = await (await call("/admin/settings", { headers: { cookie } })).text();
+    expect(settingsHtml).toContain('value="Ada Lovelace"');
+    expect(settingsHtml).toContain('<option value="never" selected>Never expire</option>');
+    expect(settingsHtml).toContain('<details class="admin-menu" data-menu>');
   });
 
   it("shows all shares beyond 200 in the dashboard list and totals", async () => {

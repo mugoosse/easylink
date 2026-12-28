@@ -29,9 +29,7 @@
 .admin-brand-host { color: var(--muted); font-weight: 400; font-size: 14px; white-space: nowrap; }
 
 .admin-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.admin-signout { display: flex; margin: 0; }
-.admin-nav a,
-.admin-signout button {
+.admin-nav a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -47,13 +45,68 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.admin-nav a:hover,
-.admin-signout button:hover { color: var(--ink); background: var(--accent-soft); }
+.admin-nav a:hover { color: var(--ink); background: var(--accent-soft); }
 .admin-nav a[aria-current="page"] {
   color: var(--ink);
   background: var(--paper);
   border-color: var(--hairline);
 }
+
+.admin-menu { position: relative; }
+.admin-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 36px;
+  padding: 0 9px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--muted);
+  list-style: none;
+  cursor: pointer;
+}
+.admin-menu-trigger::-webkit-details-marker { display: none; }
+.admin-menu-trigger:hover,
+.admin-menu[open] .admin-menu-trigger { color: var(--ink); border-color: var(--control); background: var(--accent-soft); }
+.admin-menu-trigger .account-icon { width: 17px; height: 17px; }
+.admin-menu-trigger .chevron { width: 14px; height: 14px; }
+.admin-menu[open] .admin-menu-trigger .chevron { transform: rotate(180deg); }
+.admin-menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 22%);
+}
+.admin-menu-head { padding: 8px 10px 10px; border-bottom: 1px solid var(--hairline); margin-bottom: 4px; }
+.admin-menu-head strong { display: block; font-size: 13px; color: var(--ink); }
+.admin-menu-head span { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.admin-menu-panel form { margin: 0; }
+.admin-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13.5px/1.3 var(--sans);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.admin-menu-item:hover { background: var(--accent-soft); }
+.admin-menu-item.danger { color: var(--error); }
+.admin-menu-item.danger:hover { background: color-mix(in srgb, var(--error) 12%, transparent); }
+.admin-menu-sep { height: 1px; margin: 4px 0; background: var(--hairline); }
 
 .admin-title-row {
   display: flex;
@@ -320,6 +373,7 @@
 }
 .panel form { gap: 10px; }
 .panel input,
+.panel select,
 .panel textarea {
   width: 100%;
   border: 1px solid var(--control);
@@ -328,10 +382,12 @@
   color: var(--ink);
   font: 14px/1.45 var(--sans);
 }
-.panel input { height: 40px; padding: 0 12px; }
+.panel input,
+.panel select { height: 40px; padding: 0 12px; }
 .panel textarea { min-height: 76px; padding: 10px 12px; resize: vertical; }
 .inline-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .inline-row input { flex: 1 1 160px; }
+.inline-row select { flex: 1 1 200px; max-width: 280px; }
 .danger-zone { border-color: color-mix(in srgb, var(--error) 40%, var(--hairline)); }
 .danger-zone summary { cursor: pointer; list-style: none; display: inline-flex; }
 .danger-zone summary::-webkit-details-marker { display: none; }
@@ -493,8 +549,8 @@
   }
   .admin-brand { margin-right: 0; gap: 8px; font-size: 15px; }
   .admin-brand img { width: 24px; height: 24px; border-radius: 6px; }
-  .admin-signout { grid-column: 2; grid-row: 1; }
-  .admin-signout button { height: 32px; padding: 0 10px; font-size: 13px; border-color: var(--hairline); }
+  .admin-menu { grid-column: 2; grid-row: 1; }
+  .admin-menu-trigger { height: 32px; padding: 0 8px; }
   .admin-nav {
     grid-column: 1 / -1;
     display: grid;

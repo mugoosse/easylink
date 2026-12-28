@@ -113,7 +113,9 @@ const guard =
 const link = z.string().describe("The link, or the 10-character ID in it");
 const title = z.string().describe("Page title, also shown in link previews");
 const description = z.string().describe("One or two sentences for the link preview");
-const expires = z.string().describe("When the link stops working: 12h, 7d, 4w, a date like 2027-01-31, or never");
+const expires = z
+  .string()
+  .describe("When the link stops working: 12h, 7d, 4w, a date like 2027-01-31, or never. Omit to use the site's default expiry (7 days unless changed in Settings)");
 const password = z
   .union([z.boolean(), z.string()])
   .describe("true generates a password. A string of 6 or more characters sets the one the user chose");
@@ -135,7 +137,7 @@ function createServer(env: Env, origin: string): McpServer {
           .describe("markdown becomes a typeset page. html is for custom layout or interaction: one complete file, run in a sandbox without cookies or localStorage"),
         description: description.optional(),
         password: password.optional(),
-        expires: expires.default("never"),
+        expires: expires.optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -148,7 +150,7 @@ function createServer(env: Env, origin: string): McpServer {
         kind: page ? "page" : "doc",
         filename: `${meta.title.trim().slice(0, 100) || "document"}.${page ? "html" : "md"}`,
         content_type: type,
-        expires_at: parseExpiry(expires),
+        ...(expires === undefined ? {} : { expires_at: parseExpiry(expires) }),
         ...(password === undefined || password === false ? {} : { password }),
       });
       try {

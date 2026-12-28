@@ -2,7 +2,7 @@
 import type { AdminSession } from "./admin-auth";
 import { MIN_ADMIN_PASSWORD } from "./admin-auth";
 import type { ConnectedApp } from "./connect";
-import type { AdminShareSummary } from "./manage";
+import { type AdminShareSummary, DEFAULT_EXPIRY_OPTIONS } from "./manage";
 import { escapeHtml } from "./markdown";
 import { adminHead, date, formatSize, layout } from "./pages";
 import { isLive, type Share, shareUrl } from "./shares";
@@ -15,6 +15,11 @@ const num = (value: unknown) => Number(value ?? 0).toLocaleString("en-US");
 const plural = (value: unknown, singular: string) => `${num(value)} ${singular}${Number(value ?? 0) === 1 ? "" : "s"}`;
 
 const expiryIso = (ms: number | null) => (ms ? new Date(ms).toISOString().slice(0, 10) : "");
+
+const CHEVRON =
+  '<svg class="chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7.5 10 12.5 15 7.5"/></svg>';
+const USER_ICON =
+  '<svg class="account-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="6.5" r="3"/><path d="M4.5 16.5a5.5 5.5 0 0 1 11 0"/></svg>';
 
 function adminLayout(
   env: Env,
@@ -43,10 +48,22 @@ function adminLayout(
     ${navItem("/admin/connect", "Connect apps", "connect")}
     ${navItem("/admin/settings", "Settings", "settings")}
   </nav>
-  <form class="admin-signout" method="post" action="/admin/logout">
-    <input type="hidden" name="_csrf" value="${escapeHtml(session.csrf)}">
-    <button type="submit">Sign out</button>
-  </form>
+  <details class="admin-menu" data-menu>
+    <summary class="admin-menu-trigger" aria-label="Account menu">${USER_ICON}${CHEVRON}</summary>
+    <div class="admin-menu-panel">
+      <div class="admin-menu-head">
+        <strong>${escapeHtml(env.OWNER_NAME)}</strong>
+        <span>${escapeHtml(host)}</span>
+      </div>
+      <a class="admin-menu-item" href="/">View home page</a>
+      <a class="admin-menu-item" href="/admin/settings">Settings</a>
+      <div class="admin-menu-sep" role="separator"></div>
+      <form method="post" action="/admin/logout">
+        <input type="hidden" name="_csrf" value="${escapeHtml(session.csrf)}">
+        <button class="admin-menu-item danger" type="submit">Sign out</button>
+      </form>
+    </div>
+  </details>
 </header>
 <main>
 ${setupBanner}
@@ -484,9 +501,6 @@ const APP_CATALOG = [
   },
 ] as const;
 
-const CHEVRON =
-  '<svg class="chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7.5 10 12.5 15 7.5"/></svg>';
-
 const hostMatches = (host: string, domains: readonly string[]) => {
   const clean = host.toLowerCase().replace(/:\d+$/, "");
   return domains.some((domain) => clean === domain || clean.endsWith(`.${domain}`));
@@ -627,6 +641,7 @@ export function adminSettingsPage(
   env: Env,
   origin: string,
   session: AdminSession,
+  defaultExpiry: string,
   options: { notice?: string; error?: string } = {},
 ): string {
   const host = new URL(origin).host;
@@ -637,6 +652,9 @@ export function adminSettingsPage(
   ]
     .filter(Boolean)
     .join("\n");
+  const expiryChoices = DEFAULT_EXPIRY_OPTIONS.map(
+    (opt) => `<option value="${opt.value}"${opt.value === defaultExpiry ? " selected" : ""}>${opt.label}</option>`,
+  ).join("");
   return adminLayout(env, host, session, {
     title: "Settings",
     active: "settings",
@@ -646,6 +664,20 @@ export function adminSettingsPage(
     <h1>Settings</h1>
     <p class="admin-sub">Security and site configuration for ${escapeHtml(host)}.</p>
   </div>
+</div>
+
+<div class="panel">
+  <h2>Link defaults</h2>
+  <p class="admin-sub" style="margin:0 0 14px">Applied automatically to new links published from Claude, ChatGPT, Gemini, or the CLI unless an explicit expiry is chosen. Existing links are not changed.</p>
+  <form method="post" action="/admin/settings" data-dirty-form>
+    ${csrf}
+    <input type="hidden" name="action" value="defaults">
+    <label for="default_expiry">Default link expiry</label>
+    <div class="inline-row">
+      <select id="default_expiry" name="default_expiry">${expiryChoices}</select>
+      <button class="btn-sm primary" type="submit">Save default</button>
+    </div>
+  </form>
 </div>
 
 <div class="grid-2">

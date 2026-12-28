@@ -26,7 +26,14 @@ import {
 import { stats } from "./analytics";
 import { disconnectApp, listConnectedApps } from "./connect";
 import { clearAdminCookie, isSameOriginPost, secretsEqual } from "./crypto";
-import { BadRequest, listAdminShares, parseExpiry, updateShare } from "./manage";
+import {
+  BadRequest,
+  getDefaultExpiry,
+  listAdminShares,
+  parseExpiry,
+  saveDefaultExpiry,
+  updateShare,
+} from "./manage";
 import { gonePage } from "./pages";
 import { baseHeaders, html } from "./public";
 import { deleteShare, getShare, ID_PATTERN, shareUrl } from "./shares";
@@ -303,10 +310,12 @@ async function handleSettings(request: Request, env: Env, url: URL): Promise<Res
     const notice =
       saved === "profile"
         ? "Site profile updated."
-        : saved
-          ? "Password updated. Other browsers have been signed out."
-          : undefined;
-    return adminHtml(adminSettingsPage(env, url.origin, session, { notice }));
+        : saved === "defaults"
+          ? "Default link expiry updated."
+          : saved
+            ? "Password updated. Other browsers have been signed out."
+            : undefined;
+    return adminHtml(adminSettingsPage(env, url.origin, session, await getDefaultExpiry(env), { notice }));
   }
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { ...baseHeaders, allow: "GET, POST" } });
 
@@ -314,6 +323,17 @@ async function handleSettings(request: Request, env: Env, url: URL): Promise<Res
   if (!(await verifyAdminCsrf(request, url, session, form))) return new Response("Forbidden", { status: 403, headers: baseHeaders });
 
   const action = field(form, "action");
+  if (action === "defaults") {
+    try {
+      await saveDefaultExpiry(env, field(form, "default_expiry"));
+      return redirect("/admin/settings?saved=defaults");
+    } catch (error) {
+      if (error instanceof BadRequest) {
+        return adminHtml(adminSettingsPage(env, url.origin, session, await getDefaultExpiry(env), { error: error.message }), 400);
+      }
+      throw error;
+    }
+  }
   if (action === "profile") {
     try {
       await saveSiteProfile(env, {
@@ -323,42 +343,50 @@ async function handleSettings(request: Request, env: Env, url: URL): Promise<Res
       });
       return redirect("/admin/settings?saved=profile");
     } catch (error) {
-      if (error instanceof BadRequest) return adminHtml(adminSettingsPage(env, url.origin, session, { error: error.message }), 400);
+      if (error instanceof BadRequest) {
+        return adminHtml(adminSettingsPage(env, url.origin, session, await getDefaultExpiry(env), { error: error.message }), 400);
+      }
       throw error;
     }
   }
 
+  const defaultExpiry = await getDefaultExpiry(env);
   if (action !== "password") {
-    return adminHtml(adminSettingsPage(env, url.origin, session, { error: "Unknown action." }), 400);
+    return adminHtml(adminSettingsPage(env, url.origin, session, defaultExpiry, { error: "Unknown action." }), 400);
   }
   let expectedHash: string | null = null;
   if (session.hasPassword) {
     const current = await verifyAdminPassword(env, field(form, "current"));
     if (current.status === "locked") {
-      return adminHtml(adminSettingsPage(env, url.origin, session, { error: "Too many wrong passwords. Try again in 15 minutes." }), 429);
+      return adminHtml(
+        adminSettingsPage(env, url.origin, session, defaultExpiry, { error: "Too many wrong passwords. Try again in 15 minutes." }),
+        429,
+      );
     }
     if (current.status !== "ok") {
-      return adminHtml(adminSettingsPage(env, url.origin, session, { error: "Your current password is not right." }), 401);
+      return adminHtml(adminSettingsPage(env, url.origin, session, defaultExpiry, { error: "Your current password is not right." }), 401);
     }
     expectedHash = current.admin.password_hash;
   }
   const password = field(form, "password");
   const confirm = field(form, "confirm");
   if (password !== confirm) {
-    return adminHtml(adminSettingsPage(env, url.origin, session, { error: "Those two passwords do not match." }), 400);
+    return adminHtml(adminSettingsPage(env, url.origin, session, defaultExpiry, { error: "Those two passwords do not match." }), 400);
   }
   try {
     const row = await saveAdminPassword(env, password, expectedHash);
     if (!row) {
       return adminHtml(
-        adminSettingsPage(env, url.origin, session, { error: "The password was changed at the same moment. Sign in again and retry." }),
+        adminSettingsPage(env, url.origin, session, defaultExpiry, {
+          error: "The password was changed at the same moment. Sign in again and retry.",
+        }),
         409,
       );
     }
     const cookie = await issueAdminSession(env, row);
     return redirect("/admin/settings?saved=1", cookie);
   } catch (error) {
-    if (error instanceof BadRequest) return adminHtml(adminSettingsPage(env, url.origin, session, { error: error.message }), 400);
+    if (error instanceof BadRequest) return adminHtml(adminSettingsPage(env, url.origin, session, defaultExpiry, { error: error.message }), 400);
     throw error;
   }
 }

@@ -86,6 +86,22 @@ if (drawerToggle && drawer) {
   });
 }
 
+// Close open dropdown menus when clicking outside or pressing Escape.
+const menus = [...document.querySelectorAll("details[data-menu]")];
+if (menus.length) {
+  document.addEventListener("click", (event) => {
+    for (const menu of menus) {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const menu of menus) {
+      if (menu.open) menu.open = false;
+    }
+  });
+}
+
 // Keep submit buttons disabled until an edit form has changed and required fields are filled.
 for (const form of document.querySelectorAll("form[data-dirty-form]")) {
   const fields = [...form.querySelectorAll("input:not([type=hidden]), textarea, select")];

@@ -23,7 +23,6 @@ from pathlib import Path
 CONFIG_FILE = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "easylink" / "config.json"
 MAX_UPLOAD = 95 * 1024 * 1024
 MAX_DOC = 2 * 1024 * 1024
-FILE_EXPIRY = "7d"
 MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".mp4", ".webm", ".mov"}
 FONTS = {".woff2", ".woff", ".ttf", ".otf"}
 AUDIO = {".mp3", ".m4a", ".wav", ".ogg"}
@@ -465,8 +464,6 @@ def options(args):
 
 def cmd_publish(args):
     kind, fields, body, attachments = load(args.file, args.kind)
-    if kind == "file" and args.expires is None:
-        args.expires = FILE_EXPIRY
     share = api("POST", "", {"kind": kind, **fields, **options(args)})
     try:
         saved = api("PATCH", f"/{share['id']}", upload(share["id"], args.file, body, attachments))
@@ -577,7 +574,7 @@ def main():
         password.add_argument("--set-password", metavar="PASSWORD", help="protect the link with this password")
         if removable:
             password.add_argument("--no-password", action="store_true", help="remove the password")
-        command.add_argument("--expires", help=f"12h, 7d, 4w, 2027-01-31 or never (default: never, but {FILE_EXPIRY} for plain files)")
+        command.add_argument("--expires", help="12h, 7d, 4w, 2027-01-31 or never (default: site setting, 7d unless changed in Settings)")
 
     publish = add("publish", cmd_publish, "share a file and print its link")
     publish.add_argument("file", type=Path)

@@ -191,6 +191,10 @@ describe("tools", () => {
 
   it("publishes HTML in the sandbox", async () => {
     const { data } = await tool(token, "publish_link", { title: "Sums", content: "<h1>1+1</h1>", format: "html" });
+    expect(typeof data.expires).toBe("string");
+    const deltaDays = (Date.parse(data.expires) - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(deltaDays).toBeGreaterThan(6.5);
+    expect(deltaDays).toBeLessThan(7.5);
     expect((await call(data.url)).headers.get("content-security-policy")).toMatch(/^sandbox (?!.*allow-same-origin)/);
   });
 
